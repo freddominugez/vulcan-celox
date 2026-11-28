@@ -1,4 +1,5 @@
 import json
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -116,6 +117,42 @@ class ApiTest(ServerTestCase):
         self.get()
         self.assertEqual(self.request("PUT", "/api/update", {"dismissed": "99.0.0"})[1]["dismissed"], "99.0.0")
         self.assertEqual(self.request("PUT", "/api/update", {"enabled": "sim"})[0], 400)
+
+
+class ConsultaSemLockTest(ServerTestCase):
+    """N13: the network query of GET /api/update does not hold the lock; PUT and other GETs answer meanwhile."""
+
+    def setUp(self):
+        super().setUp()
+        self.started, self.release = threading.Event(), threading.Event()
+        self.calls = 0
+
+        def slow(*_a):
+            self.calls += 1
+            self.started.set()
+            self.release.wait(10)
+            return 200, json.dumps(GOOD).encode()
+        self.app.update_transport = slow
+
+    def tearDown(self):
+        self.release.set()
+        super().tearDown()
+
+    def test_put_e_get_respondem_durante_a_consulta(self):
+        slow_get = threading.Thread(target=self.request, args=("GET", "/api/update"), daemon=True)
+        slow_get.start()
+        self.assertTrue(self.started.wait(5))
+        begin = time.monotonic()
+        self.assertEqual(self.request("PUT", "/api/update", {"dismissed": "98.0.0"})[0], 200)
+        status, data = self.request("GET", "/api/update")[:2]
+        self.assertLess(time.monotonic() - begin, 2.0)
+        self.assertEqual(status, 200)
+        self.assertIsNone(data["latest"])  # answers with what is known, without a second query
+        self.assertEqual(self.calls, 1)
+        self.release.set()
+        slow_get.join(5)
+        saved = self.app.store.load("update_check", {})
+        self.assertEqual((saved["latest"], saved["dismissed"]), ("99.0.0", "98.0.0"))  # the PUT made meanwhile stays
 
 
 class TextoDoVerificarTest(unittest.TestCase):

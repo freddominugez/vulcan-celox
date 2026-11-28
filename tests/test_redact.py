@@ -42,6 +42,19 @@ class RedactTest(unittest.TestCase):
         self.check("curl -s --user=fred:minha-senha https://x.test", ["minha-senha"], ["fred"])
         self.check("sshpass -p minha-senha ssh a@b", ["minha-senha"], ["ssh a@b"])
 
+    def test_senha_no_stdin_do_sudo(self):
+        """N13: the password piped into sudo -S."""
+        self.check("echo minha-senha | sudo -S apt update", ["minha-senha"], ["| sudo -S apt update"])
+        self.check("echo 'minha senha' | sudo -S -k ls", ["minha senha"], ["sudo -S -k ls"])
+        self.check('echo -n "s3nh4!" |sudo -kS true', ["s3nh4!"], ["sudo -kS true"])
+        self.check("printf '%s\\n' s3nh4 | sudo --stdin systemctl restart nginx", ["s3nh4"], ["printf '%s\\n' "])
+        self.check("printf 's3nh4\\n' | sudo -S whoami", ["s3nh4"], ["sudo -S whoami"])
+        out, _ = redact("echo s3nh4 | sudo -S true")
+        self.assertEqual(redact(out), (out, 0))
+        for text in ("echo hello | sudo tee /etc/x", "echo $PATH | grep bin", "sudo -S true", "echo -S | cat",
+                     'echo "$SUDO_PASS" | sudo -S true', "echo $SUDO_PASS | sudo -S true"):
+            self.assertEqual(redact(text), (text, 0), text)
+
     def test_texto_comum_intacto(self):
         for text in ("php artisan migrate --seed", "MAX_TOKENS=8000", "AUTH_GUARD=true", "cd ~/Lerd/loja && ls -la",
                      "DB_PASSWORD=${DB_PASSWORD}", "composer require laravel/sanctum", "SESSION_DRIVER=file"):

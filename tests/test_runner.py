@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from tests.helpers import WINDOWS, py_argv
-from vulcan_celox.core.runner import FakeRunner, Result, Runner
+from vulcan_celox.core.runner import FakeRunner, Result, Runner, capture
 
 
 class RunnerTest(unittest.TestCase):
@@ -72,6 +72,39 @@ class RunnerTest(unittest.TestCase):
         codes = []
         self.runner.stream(["/nao/existe"], on_exit=codes.append)
         self.assertEqual(codes, [127])
+
+
+class TokenNaoVazaTest(unittest.TestCase):
+    """N13: VULCAN_TOKEN (and VULCAN_WATCH_PARENT) never reach a child process that is not a PTY."""
+
+    FAKE = "token-falso-de-teste-" + "x" * 32
+    SHOW = "import os; print(os.environ.get('VULCAN_TOKEN', '-'), os.environ.get('VULCAN_WATCH_PARENT', '-'), os.environ.get('MANTIDA', '-'))"
+
+    def setUp(self):
+        from unittest import mock
+        patcher = mock.patch.dict("os.environ", {"VULCAN_TOKEN": self.FAKE, "VULCAN_WATCH_PARENT": "1", "MANTIDA": "sim"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.runner = Runner()
+
+    def test_run_herdando_o_ambiente(self):
+        self.assertEqual(self.runner.run(py_argv(self.SHOW)).stdout.split(), ["-", "-", "sim"])
+
+    def test_run_com_ambiente_explicito(self):
+        import os
+        env = dict(os.environ)
+        self.assertEqual(self.runner.run(py_argv(self.SHOW), env=env).stdout.split(), ["-", "-", "sim"])
+        self.assertEqual(env["VULCAN_TOKEN"], self.FAKE)  # the caller's dictionary is not changed
+
+    def test_stream(self):
+        lines = []
+        handle = self.runner.stream(py_argv(self.SHOW), on_line=lines.append)
+        self.assertTrue(handle.wait(10))
+        self.assertEqual(" ".join(lines).split(), ["-", "-", "sim"])
+
+    def test_capture(self):
+        code, raw, _ = capture(py_argv(self.SHOW), 4096, timeout=10)
+        self.assertEqual((code, raw.decode().split()), (0, ["-", "-", "sim"]))
 
 
 class FakeRunnerTest(unittest.TestCase):

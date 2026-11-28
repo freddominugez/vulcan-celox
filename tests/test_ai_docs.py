@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import time
@@ -55,6 +56,14 @@ class AiDocsBase(ServerTestCase):
         self.request("DELETE", f"/api/terminals/{info['id']}")
         return info["id"]
 
+    def approve(self, sid):
+        """Opens the preview and returns the body the interface sends when the person confirms."""
+        preview = self.request("GET", f"/api/ai/preview/session/{sid}")[1]
+        return {"preview_id": preview["preview_id"]}
+
+    def approve_general(self):
+        return {"preview_id": self.request("GET", "/api/ai/preview/general")[1]["preview_id"]}
+
 
 class AiDocsTest(AiDocsBase):
     def test_sem_chave_409(self):
@@ -62,13 +71,13 @@ class AiDocsTest(AiDocsBase):
         preview = self.request("GET", f"/api/ai/preview/session/{sid}")[1]
         self.assertFalse(preview["configured"])
         self.assertEqual(preview["redactions"], 1)
-        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}")[0], 409)
+        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}", body=self.approve(sid))[0], 409)
         self.assertEqual(self.transport.calls, [])
 
     def test_gera_documentacao_mascarada_e_indice(self):
         self.app.keystore.set(KEY)
         sid = self.closed_session()
-        status, job, _ = self.request("POST", f"/api/ai/docs/session/{sid}")
+        status, job, _ = self.request("POST", f"/api/ai/docs/session/{sid}", body=self.approve(sid))
         self.assertEqual((status, job["status"]), (202, "running"))
         done = wait_job(self, sid)
         self.assertEqual(done["status"], "done", done)
@@ -95,12 +104,12 @@ class AiDocsTest(AiDocsBase):
         self.app.keystore.set(KEY)
         sid = self.closed_session()
         self.transport.delay = 0.6
-        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}")[0], 202)
-        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}")[0], 409)
+        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}", body=self.approve(sid))[0], 202)
+        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}", body=self.approve(sid))[0], 409)
         self.assertEqual(wait_job(self, sid)["status"], "done")
 
         self.app.ai_transport = FakeTransport((401, {"error": {"message": "invalid x-api-key"}}))
-        self.request("POST", f"/api/ai/docs/session/{sid}")
+        self.request("POST", f"/api/ai/docs/session/{sid}", body=self.approve(sid))
         time.sleep(0.1)
         failed = wait_job(self, sid)
         self.assertEqual(failed["status"], "failed")
@@ -116,15 +125,15 @@ class AiGeneralDocsTest(AiDocsBase):
     def test_documentacao_geral(self):
         self.assertEqual(self.request("GET", "/api/index/documentation")[0], 404)
         self.app.keystore.set(KEY)
-        self.assertEqual(self.request("POST", "/api/ai/docs/general")[0], 409)  # no sessions
+        self.assertEqual(self.request("POST", "/api/ai/docs/general", body={})[0], 409)  # no sessions
         sid = self.closed_session()
-        self.request("POST", f"/api/ai/docs/session/{sid}")
+        self.request("POST", f"/api/ai/docs/session/{sid}", body=self.approve(sid))
         self.assertEqual(wait_job(self, sid)["status"], "done")
 
         self.app.ai_transport = SlowTransport((200, GENERAL))
         preview = self.request("GET", "/api/ai/preview/general")[1]
         self.assertEqual(preview["stats"]["sessions"], 1)
-        status, job, _ = self.request("POST", "/api/ai/docs/general")
+        status, job, _ = self.request("POST", "/api/ai/docs/general", body={"preview_id": preview["preview_id"]})
         self.assertEqual(status, 202)
         done = wait_job(self, "all")
         self.assertEqual(done["status"], "done", done)
@@ -139,3 +148,56 @@ class AiGeneralDocsTest(AiDocsBase):
         data = self.request("GET", "/api/index/documentation")[1]
         self.assertIn("# Documentação dos projetos", data["markdown"])
         self.assertIn("(DOCUMENTACAO.md)", self.request("GET", "/api/index/general")[1]["markdown"])
+
+
+def sent_digest(call):
+    sent = json.loads(call["body"])
+    text = sent["system"].encode("utf-8") + b"\0" + sent["messages"][0]["content"].encode("utf-8")
+    return hashlib.sha256(text).hexdigest()
+
+
+class AiDocsConsentimentoTest(AiDocsBase):
+    """N12: the send needs the preview the person saw, and sends exactly that text."""
+
+    def test_post_sem_previa_valida_responde_400_e_nao_envia(self):
+        self.app.keystore.set(KEY)
+        sid = self.closed_session()
+        for body in ({}, {"preview_id": "inventado"}, {"preview_id": 123}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}", body=body)[0], 400)
+        self.assertEqual(self.request("POST", "/api/ai/docs/general", body={})[0], 400)
+        # a session preview does not authorize the general send, nor the other way round
+        self.assertEqual(self.request("POST", "/api/ai/docs/general", body=self.approve(sid))[0], 400)
+        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}", body=self.approve_general())[0], 400)
+        self.assertEqual(self.transport.calls, [])
+
+    def test_envia_exatamente_o_texto_da_previa(self):
+        self.app.keystore.set(KEY)
+        sid = self.closed_session()
+        preview = self.request("GET", f"/api/ai/preview/session/{sid}")[1]
+        # what changes after the preview does not go: the confirmed text is the one sent
+        self.request("POST", "/api/tasks", body={"terminal": sid, "title": "Tarefa depois da prévia"})
+        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}",
+                                      body={"preview_id": preview["preview_id"]})[0], 202)
+        self.assertEqual(wait_job(self, sid)["status"], "done")
+        call = [c for c in self.transport.calls if c["url"].endswith("/v1/messages")][-1]
+        self.assertEqual(sent_digest(call), preview["sha256"])
+        self.assertNotIn("Tarefa depois da prévia", json.loads(call["body"])["messages"][0]["content"])
+
+    def test_previa_vale_um_envio(self):
+        self.app.keystore.set(KEY)
+        sid = self.closed_session()
+        body = self.approve(sid)
+        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}", body=body)[0], 202)
+        self.assertEqual(wait_job(self, sid)["status"], "done")
+        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}", body=body)[0], 400)
+
+    def test_previa_expirada_responde_400(self):
+        from vulcan_celox.server import ai_docs
+        self.app.keystore.set(KEY)
+        sid = self.closed_session()
+        body = self.approve(sid)
+        entry = self.app.ai_docs._previews[body["preview_id"]]
+        entry["created"] -= ai_docs.PREVIEW_TTL + 1
+        self.assertEqual(self.request("POST", f"/api/ai/docs/session/{sid}", body=body)[0], 400)
+        self.assertEqual(self.transport.calls, [])

@@ -86,7 +86,7 @@ function previewBody(preview, what) {
     <p>${t("{what} vai para a Anthropic, modelo {model}.", { what, model: `<code>${esc(preview.model)}</code>` })}</p>
     <ul class="dialog-facts">
       <li>${icon("info")}<span>${t("Cerca de {kb} mil caracteres{cut}.", { kb, cut: preview.truncated ? `, ${t("com o registro do terminal cortado nos trechos mais recentes")}` : "" })}</span></li>
-      <li>${icon("lock")}<span>${preview.redactions ? (preview.redactions === 1 ? t("1 segredo mascarado antes do envio") : t("{n} segredos mascarados antes do envio", { n: preview.redactions })) : t("Nenhum segredo reconhecido; o texto é verificado de novo no envio")}.</span></li>
+      <li>${icon("lock")}<span>${preview.redactions ? (preview.redactions === 1 ? t("1 segredo mascarado antes do envio") : t("{n} segredos mascarados antes do envio", { n: preview.redactions })) : t("Nenhum segredo reconhecido; vai exatamente o texto desta prévia")}.</span></li>
     </ul>
     <p class="dim">${t("O resultado é gravado ao lado da memória e entra no índice geral. Nada é enviado sem este clique.")}</p>`;
 }
@@ -102,7 +102,7 @@ export async function documentSession(sessionId, title) {
       confirmDisabled: !preview.configured,
     });
     if (!ok) return null;
-    const job = await post(`/api/ai/docs/session/${sessionId}`);
+    const job = await post(`/api/ai/docs/session/${sessionId}`, { preview_id: preview.preview_id });
     toast(t("Gerando a documentação de “{title}”… pode levar um minuto.", { title }), { timeout: 8000 });
     watchJobs(job);
     return job;
@@ -123,7 +123,7 @@ export async function documentGeneral() {
       confirmDisabled: !preview.configured,
     });
     if (!ok) return null;
-    const job = await post("/api/ai/docs/general");
+    const job = await post("/api/ai/docs/general", { preview_id: preview.preview_id });
     toast(t("Gerando a documentação geral… pode levar alguns minutos."), { timeout: 8000 });
     watchJobs(job);
     return job;
