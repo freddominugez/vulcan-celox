@@ -127,7 +127,7 @@ export class SessionTree {
     }).join("");
     this.paint(this.body, section ? `
       <section id="side-live" aria-label="${t("Terminais abertos")}" ${expanded || rail ? "" : "hidden"}>
-        <div class="tree">${rows || `<div class="tree-empty">${t("Nenhum terminal aberto")}</div>`}</div>
+        ${rows ? `<div class="tree" role="list">${rows}</div>` : `<div class="tree"><div class="tree-empty">${t("Nenhum terminal aberto")}</div></div>`}
       </section>
       ${terminals.stale ? `<div class="tree-empty" role="status">${t("Lista de terminais desatualizada.")}</div>` : ""}
       <section class="tree" aria-label="${t("Histórico")}">${this.historyHtml(closed, total, active)}</section>` : "", force);
@@ -167,7 +167,7 @@ export class SessionTree {
           <button class="tree-day-head" data-toggle="${toggle}" aria-expanded="${open}">
             ${icon("chevron-right", "side-chevron")}${icon("folder")}<span>${esc(dayLabel(key))}</span><span class="tree-count">${sessions.length}</span>
           </button>
-          ${open ? `<div class="tree-day-body">${sessions.map((s) => this.sessionHtml(s, active)).join("")}</div>` : ""}
+          ${open ? `<div class="tree-day-body" role="list">${sessions.map((s) => this.sessionHtml(s, active)).join("")}</div>` : ""}
         </div>`;
     }).join("");
     const body = closed.length
@@ -192,9 +192,9 @@ export class SessionTree {
     const attention = s.open ? labelFor(s.id) : "";
     const popped = s.open && terminals.popped.has(s.id);
     return `
-      <div class="tree-node ${s.id === active ? "is-on" : ""} ${s.open ? "is-open" : "is-closed"} ${s.tab_color || s.theme ? `has-theme t-${esc(s.tab_color || s.theme)}` : ""}" data-id="${s.id}" role="${s.open ? "group" : "treeitem"}" aria-expanded="${expanded}">
+      <div class="tree-node ${s.id === active ? "is-on" : ""} ${s.open ? "is-open" : "is-closed"} ${s.tab_color || s.theme ? `has-theme t-${esc(s.tab_color || s.theme)}` : ""}" data-id="${s.id}" role="listitem">
         <div class="tree-row">
-          <button class="tree-twisty" data-toggle="${key}" aria-expanded="${expanded && items > 0}" aria-label="${expanded ? t("Recolher {title}", { title: esc(s.title) }) : t("Expandir {title}", { title: esc(s.title) })}" ${items ? "" : "disabled"}>
+          <button class="tree-twisty" data-toggle="${key}" ${items ? `aria-expanded="${expanded}"` : ""} aria-label="${expanded ? t("Recolher {title}", { title: esc(s.title) }) : t("Expandir {title}", { title: esc(s.title) })}" ${items ? "" : "disabled"}>
             ${items ? icon("chevron-right", "side-chevron") : ""}</button>
           <a class="tree-link" href="${sessionHash(s, "terminal", s.open ? "" : "historico")}" ${s.open ? `data-live="${s.id}"` : ""} ${s.id === active ? 'aria-current="true"' : ""} title="${esc(`${s.title} · ${where}${s.has_doc ? ` · ${t("documentada")}` : ""}`)}">
             ${icon(popped ? "external" : s.open ? "terminal" : "clock")}
