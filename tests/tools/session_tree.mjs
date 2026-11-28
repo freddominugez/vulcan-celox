@@ -1,4 +1,4 @@
-// Sidebar session list: ARIA roles that fit together (N8).
+// Sidebar session list: ARIA roles that fit together (N8) and the "Sessões" key the 1.4.0 sidebar reads (N16).
 import assert from "node:assert/strict";
 
 globalThis.window = new EventTarget();
@@ -135,4 +135,20 @@ assert.equal(twisty("h3").attrs["aria-expanded"], "false");
 for (const key of ["group:closed", "s:vivo"]) tree.toggle(key);
 tree.render(true);
 checkRoles(body.innerHTML, "recolhido");
+
+// ── N16: every write keeps section:sessions, even when the saved list never had it ──
+store.set("vulcan-tree-open", JSON.stringify(["section:sites"]));
+const legacy = new SessionTree(root, { navigate() {}, route: () => route, openTerminal() {} });
+legacy.toggle("group:closed");
+let saved = JSON.parse(store.get("vulcan-tree-open"));
+assert.ok(saved.includes("section:sessions"), `section:sessions ausente: ${saved}`);
+assert.ok(saved.includes("group:closed"));
+legacy.toggle("group:closed");
+saved = JSON.parse(store.get("vulcan-tree-open"));
+assert.ok(saved.includes("section:sessions"), `section:sessions ausente: ${saved}`);
+assert.ok(!saved.includes("group:closed"));
+store.delete("vulcan-tree-open");
+const fresh = new SessionTree(root, { navigate() {}, route: () => route, openTerminal() {} });
+fresh.toggle("section:sites");
+assert.ok(JSON.parse(store.get("vulcan-tree-open")).includes("section:sessions"));
 console.log("ok");

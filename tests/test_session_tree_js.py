@@ -1,4 +1,4 @@
-"""Sidebar session list: list roles without orphan tree items."""
+"""Sidebar session list: list roles without orphan tree items; the saved state stays readable by 1.4.0."""
 
 import shutil
 import subprocess

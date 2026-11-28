@@ -16,6 +16,7 @@ import { t } from "./i18n.mjs";
 
 const STORAGE_KEY = "vulcan-tree-open";
 const DEFAULT_OPEN = ["section:sites", "group:open"];
+const LEGACY_OPEN = "section:sessions";
 const MAX_CLOSED = 200;
 const PAGE = 30;
 const WEEKDAYS = [t("dom"), t("seg"), t("ter"), t("qua"), t("qui"), t("sex"), t("sáb")];
@@ -83,7 +84,8 @@ export class SessionTree {
     if (this.expanded.has(key)) this.expanded.delete(key);
     else this.expanded.add(key);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([...this.expanded]));
+      // Version 1.4.0 and earlier hide the whole "Sessões" section without this key; keep writing it so going back does not collapse it.
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...new Set([...this.expanded, LEGACY_OPEN])]));
     } catch {
       /* storage unavailable: only applies to this window */
     }
