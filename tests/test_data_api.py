@@ -27,6 +27,21 @@ class DataApiTest(ServerTestCase):
         self.assertEqual(self.request("POST", "/api/data/restore", {"path": str(self.tmp / "nada.zip")})[0], 400)
         self.assertEqual(self.request("POST", "/api/data/restore", {"path": "x"}, token=False)[0], 401)
 
+    def test_backup_danificado_e_400_sem_sobras(self):
+        from tests.test_backup_danificado import damaged_zip
+        for how in ("deflate", "method"):
+            with self.subTest(how=how):
+                zip_path = damaged_zip(self.tmp / f"{how}.zip", how)
+                before = sorted(p.name for p in Path(self.app.data_dir).iterdir())
+                status, data = self.request("POST", "/api/data/restore", {"path": str(zip_path)})[:2]
+                self.assertEqual(status, 400)
+                self.assertIn("danificado", json.dumps(data, ensure_ascii=False))
+                self.assertEqual(sorted(p.name for p in Path(self.app.data_dir).iterdir()), before)
+                status, data = self.request("POST", "/api/data/backup/inspect", {"path": str(zip_path)})[:2]
+                self.assertEqual(status, 200)
+                self.assertFalse(data["ok"])
+                self.assertIn("danificado", data["warnings"][0]["text"])
+
     def test_mascara_o_que_ja_estava_gravado(self):
         folder = Path(self.app.data_dir) / SESSIONS_DIR / "global"
         folder.mkdir(parents=True, exist_ok=True)

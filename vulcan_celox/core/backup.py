@@ -34,6 +34,7 @@ MAX_FILES = 500_000
 SESSIONS_FILE = "terminal_sessions.json"
 SWAP_TRIES = 10  # on Windows, the app being replaced may hold files for a moment after it closes
 SWAP_WAIT = 0.5
+STAGING_STALE = 3600.0  # a preparation older than this died halfway: its staging folder is swept at the next opening
 
 
 class BackupError(Exception):
@@ -157,6 +158,37 @@ def _clear_folder(folder: Path) -> None:
     os.rmdir(folder)
 
 
+def _discard_staging(staging: Path) -> None:
+    """Best effort: what is left over is swept on a later opening, and never takes the place of the refusal."""
+    try:
+        _clear_folder(staging)
+    except OSError:
+        pass
+
+
+def sweep_stale_staging(data_dir, older_than: float = STAGING_STALE) -> List[str]:
+    """Removes staging folders left by a preparation that died halfway. Only real folders with the app's prefix, and only old
+    ones: another instance may be preparing a restore right now."""
+    data_dir = Path(data_dir)
+    removed: List[str] = []
+    try:
+        entries = list(data_dir.iterdir())
+    except OSError:
+        return removed
+    limit = time.time() - older_than
+    for entry in entries:
+        if not entry.name.startswith(STAGING_PREFIX) or entry.is_symlink() or not entry.is_dir():
+            continue
+        try:
+            if entry.stat().st_mtime > limit:
+                continue
+            _clear_folder(entry)
+            removed.append(entry.name)
+        except OSError:
+            continue
+    return removed
+
+
 def restore_pending(data_dir) -> bool:
     return (Path(data_dir) / PENDING_DIR).is_dir()
 
@@ -175,12 +207,12 @@ def prepare_restore(zip_path, data_dir) -> Dict[str, Any]:
             _check_members(archive, data_dir)
             archive.extractall(staging)
         os.replace(staging, data_dir / PENDING_DIR)
-    except (zipfile.BadZipFile, EOFError, OSError, RuntimeError) as exc:
-        _clear_folder(staging)
-        raise BackupError(tr("o arquivo está danificado ou não é um backup ({reason})", reason=exc)) from None
     except BackupError:
-        _clear_folder(staging)
+        _discard_staging(staging)
         raise
+    except Exception as exc:  # a damaged member raises what its decompressor raises (zlib.error, NotImplementedError, ...)
+        _discard_staging(staging)
+        raise BackupError(tr("o arquivo está danificado ou não é um backup ({reason})", reason=exc)) from None
     return {"version": manifest.get("version"), "created_at": manifest.get("created_at"), "files": manifest.get("files")}
 
 
@@ -238,6 +270,7 @@ def open_data_folder(data_dir) -> Tuple[DataLock, Optional[str]]:
     """Holds the data folder for this run and applies a prepared restore. The swap needs the folder alone: an instance closing writes on its
     way out, and those writes would land on the restored data. A failed swap never stops the app: it opens with the data as it is, and says so."""
     lock = DataLock(data_dir)
+    sweep_stale_staging(data_dir)
     if not restore_pending(data_dir):
         lock.share()
         return lock, None
