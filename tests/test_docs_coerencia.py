@@ -105,5 +105,30 @@ class ManualTecnicoTest(unittest.TestCase):
             self.assertEqual(positions, sorted(positions), f"technical-manual.md ({lang}): ordem do encerramento")
 
 
+class MotorDoLinuxTest(unittest.TestCase):
+    """O WebKitGTK mínimo da installation.md cobre o que a interface usa. Fontes da tabela: blocos estáticos de classe
+    entraram no JavaScriptCore em https://commits.webkit.org/255173@main (Safari 16.4, WebKitGTK 2.40);
+    crypto.randomUUID chegou no Safari 15.4 (WebKitGTK 2.36)."""
+
+    def required(self):
+        web = ROOT / "vulcan_celox" / "web"
+        needs = [(2, 0)]
+        if re.search(r"\bstatic\s*\{", (web / "vendor" / "xterm.js").read_text(encoding="utf-8")):
+            needs.append((2, 40))
+        for path in (web / "js").rglob("*.mjs"):
+            text = path.read_text(encoding="utf-8")
+            if "randomUUID(" in text and "getRandomValues" not in text:
+                needs.append((2, 36))
+        return max(needs)
+
+    def test_installation_declara_um_webkitgtk_que_roda_a_interface(self):
+        need = self.required()
+        self.assertGreaterEqual(need, (2, 40))
+        for lang in LANGS:
+            found = re.findall(r"WebKitGTK (\d+)\.(\d+) (?:ou mais novo|or newer)", doc(lang, "installation.md"))
+            self.assertTrue(found, f"installation.md ({lang}) não declara o WebKitGTK mínimo")
+            self.assertGreaterEqual((int(found[0][0]), int(found[0][1])), need, lang)
+
+
 if __name__ == "__main__":
     unittest.main()
