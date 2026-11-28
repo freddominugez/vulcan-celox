@@ -99,14 +99,14 @@ python3 -m vulcan_celox --serve   <--- JSON + WebSocket --->   web interface ins
 
 ### Windows and the native bridge
 
-Closing the last window does not quit: the app stays in the menu bar. `WebWindowController` keeps the window on the app's origin in `decidePolicyFor`. External `http` and `https` links open in the default browser, and everything else is cancelled. The bridge is the script handler `vulcan`, and it accepts messages only from the app's origin. Message types: `dragRegions`, `popout`, `focusPopout`, `setTitle`, `close`, `relaunch`, `pickFolder`, `copy`. Native menus call back into the page through `window.vulcanCommand(name)`. A detached terminal is another window on the route `#/popout/<id>`.
+Closing the last window does not quit: the app stays in the menu bar. `WebWindowController` keeps the window on the app's origin in `decidePolicyFor`. External `http` and `https` links open in the default browser, and everything else is cancelled. The bridge is the script handler `vulcan`, and it accepts messages only from the app's origin. Message types: `dragRegions`, `popout`, `focusPopout`, `setTitle`, `close`, `relaunch`, `openServerLog`, `restartServer`, `pickFolder`, `copy`, and those of `SystemNotice` (`notify.swift`): `notice`, `language`, `badge`. Native menus call back into the page through `window.vulcanCommand(name)`. A detached terminal is another window on the route `#/popout/<id>`.
 
 ### Shutdown
 
 | Trigger | What happens |
 |---------|--------------|
 | Quit the app | `applicationWillTerminate` calls `server.stop()`: `SIGTERM`, wait up to 6 seconds, then `SIGKILL`. The window never freezes for longer than that. |
-| `SIGTERM` or Ctrl-C in Python | `VulcanApp.shutdown()` in this order: flush the task index, `hub.finalize_all()` (writes every open memory), `terminals.close_all()`, `hub.stop()`, `server.shutdown()`, `agents.stop()`. The HTTP server stops before the agent database closes. |
+| `SIGTERM` or Ctrl-C in Python | `VulcanApp.shutdown()` in this order: `files.stop()` (stops the Code screen watching), flush the task index, `hub.finalize_all()` (writes every open memory), `terminals.close_all()`, `hub.stop()`, `server.shutdown()`, `agents.stop()` and, last, `data_lock.release()`, which frees the data folder's `.app.lock` mark. The HTTP server stops before the agent database closes. |
 | Shell dies abnormally | `_watch_parent` checks `getppid()` every second. When it changes, it runs `shutdown` on a thread with a 3 second limit, then calls `os._exit(0)`. No server or PTY is left orphaned. |
 
 ### Linux

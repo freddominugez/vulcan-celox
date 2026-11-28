@@ -98,7 +98,7 @@ A criação do código foi assistida por IA. Toda mudança passa pelos testes e 
 
 ## Licença
 
-[MIT](LICENSE). O código de terceiros em `vulcan_celox/web/vendor` também é MIT: veja [LICENSES.md](vulcan_celox/web/vendor/LICENSES.md).
+[MIT](LICENSE). O código de terceiros em `vulcan_celox/web/vendor` também é MIT, menos a fonte Inter, que é OFL-1.1: veja [LICENSES.md](vulcan_celox/web/vendor/LICENSES.md).
 
 O Vulcan Celox é independente e não tem vínculo com Anthropic, OpenAI, Laravel, Lerd, Supabase ou Vercel. Os nomes de produtos pertencem aos seus donos.
 

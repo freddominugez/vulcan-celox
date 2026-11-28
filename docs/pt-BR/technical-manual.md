@@ -99,14 +99,14 @@ python3 -m vulcan_celox --serve   <--- JSON + WebSocket --->   interface web den
 
 ### Janelas e a ponte nativa
 
-Fechar a última janela não encerra: o app fica na barra de menu. `WebWindowController` prende a janela à origem do app em `decidePolicyFor`. Links externos `http` e `https` abrem no navegador padrão, e o resto é cancelado. A ponte é o script handler `vulcan`, e ela só aceita mensagens da origem do app. Tipos de mensagem: `dragRegions`, `popout`, `focusPopout`, `setTitle`, `close`, `relaunch`, `pickFolder`, `copy`. Os menus nativos chamam a página por `window.vulcanCommand(name)`. Um terminal destacado é outra janela na rota `#/popout/<id>`.
+Fechar a última janela não encerra: o app fica na barra de menu. `WebWindowController` prende a janela à origem do app em `decidePolicyFor`. Links externos `http` e `https` abrem no navegador padrão, e o resto é cancelado. A ponte é o script handler `vulcan`, e ela só aceita mensagens da origem do app. Tipos de mensagem: `dragRegions`, `popout`, `focusPopout`, `setTitle`, `close`, `relaunch`, `openServerLog`, `restartServer`, `pickFolder`, `copy`, e os de `SystemNotice` (`notify.swift`): `notice`, `language`, `badge`. Os menus nativos chamam a página por `window.vulcanCommand(name)`. Um terminal destacado é outra janela na rota `#/popout/<id>`.
 
 ### Encerramento
 
 | Gatilho | O que acontece |
 |---------|----------------|
 | Sair do app | `applicationWillTerminate` chama `server.stop()`: `SIGTERM`, espera até 6 segundos, depois `SIGKILL`. A janela nunca congela por mais que isso. |
-| `SIGTERM` ou Ctrl-C no Python | `VulcanApp.shutdown()` nesta ordem: grava o índice de tarefas, `hub.finalize_all()` (grava toda memória aberta), `terminals.close_all()`, `hub.stop()`, `server.shutdown()`, `agents.stop()`. O servidor HTTP para antes de o banco dos agentes fechar. |
+| `SIGTERM` ou Ctrl-C no Python | `VulcanApp.shutdown()` nesta ordem: `files.stop()` (para a observação da tela Código), grava o índice de tarefas, `hub.finalize_all()` (grava toda memória aberta), `terminals.close_all()`, `hub.stop()`, `server.shutdown()`, `agents.stop()` e, por último, `data_lock.release()`, que libera a marca `.app.lock` da pasta de dados. O servidor HTTP para antes de o banco dos agentes fechar. |
 | A casca morre de forma anormal | `_watch_parent` confere `getppid()` a cada segundo. Quando muda, roda `shutdown` em uma thread com prazo de 3 segundos e chama `os._exit(0)`. Nenhum servidor ou PTY fica órfão. |
 
 ### Linux
