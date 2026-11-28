@@ -260,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             alert.messageText = L("Não foi possível iniciar o Vulcan Celox")
             alert.informativeText = error.localizedDescription
             if options.snapshotPath == nil { alert.runModal() }
-            fputs("erro: \(error.localizedDescription)\n", stderr)
+            fputs("erro: \(error.localizedDescription)\n" + BackendServer.errorTail(30).map { "  servidor: \($0)\n" }.joined(), stderr)
             exit(1)
         }
         server.onUnexpectedExit = { [weak self] code in self?.serverDied(code) }

@@ -65,6 +65,7 @@ Arquivo que não é JSON válido, ou banco corrompido, vira `*.corrupt-<data>` e
 | `VULCAN_EDITOR` | Editor aberto pelo app |
 | `VULCAN_LANGUAGE` | Idioma da interface, do servidor e da casca do macOS: `en`, `pt` ou `es` (também `en-US`, `pt-BR`, `es-ES`). Vence o idioma escolhido em Configurações. Um valor desconhecido usa o inglês |
 | `VULCAN_PYTHON`, `VULCAN_PYTHON_ONLY=1` | Python usado pela casca do macOS; `ONLY` ignora os outros candidatos |
+| `VULCAN_SERVER_WAIT` | Segundos que a casca do macOS espera o servidor anunciar a porta (padrão 45, de 5 a 300) |
 | `VULCAN_INSPECT=1` | Liga o inspetor web (só desenvolvimento) |
 | `VULCAN_LINUX_MODE` | Força o modo de janela no Linux |
 | `VULCAN_INSTALL_DEST`, `VULCAN_DESKTOP`, `VULCAN_UNIVERSAL=1` | Destino da instalação, pasta da Mesa, build universal |

@@ -65,6 +65,7 @@ A file that is not valid JSON, or a corrupted database, is renamed to `*.corrupt
 | `VULCAN_EDITOR` | Editor opened by the app |
 | `VULCAN_LANGUAGE` | Language of the interface, the server and the macOS shell: `en`, `pt` or `es` (also `en-US`, `pt-BR`, `es-ES`). Wins over the language chosen in Settings. An unknown value uses English |
 | `VULCAN_PYTHON`, `VULCAN_PYTHON_ONLY=1` | Python used by the macOS shell; `ONLY` skips the other candidates |
+| `VULCAN_SERVER_WAIT` | Seconds the macOS shell waits for the server to announce its port (default 45, 5 to 300) |
 | `VULCAN_INSPECT=1` | Enables the web inspector (development only) |
 | `VULCAN_LINUX_MODE` | Forces the Linux window mode |
 | `VULCAN_INSTALL_DEST`, `VULCAN_DESKTOP`, `VULCAN_UNIVERSAL=1` | Install destination, Desktop folder, universal build |
