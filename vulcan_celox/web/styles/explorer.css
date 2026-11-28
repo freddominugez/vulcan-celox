@@ -159,6 +159,11 @@ textarea.codex-input, .codex-shelf textarea {
   display: block; width: 100%; height: auto; min-height: 3.6em; padding: 5px 8px;
   resize: vertical; font: var(--fs-sm)/1.35 var(--mono);
 }
+/* short window (below 560 px): the composer gives the field rows=2; the minimum height yields so the field really shrinks */
+@media (max-height: 559px) {
+  .codex-composer { padding: 6px 8px; }
+  textarea.codex-input { min-height: 0; }
+}
 .codex-actions, .codex-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .codex-picker label { min-width: 0; }
 .codex-picker select { max-width: 100%; }
