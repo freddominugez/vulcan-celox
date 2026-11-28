@@ -254,6 +254,24 @@ def fake_gi(driver):
 class GtkShellTest(unittest.TestCase):
     APP = types.SimpleNamespace(server=types.SimpleNamespace(port=5000))
 
+    def test_foco_do_terminal_destacado(self):
+        """N9: focusPopout (and asking to pop out an open tab) brings the window and focuses its xterm, as on macOS."""
+        def driver(state):
+            main_view = state["views"]["/overview"]
+            main_view.send({"type": "popout", "id": "t1", "title": "Aba"})
+            popout = state["views"]["/popout/t1"]
+            self.assertNotIn("window.vulcanFocusTerminal?.()", popout.scripts)
+            main_view.send({"type": "focusPopout", "id": "t1"})
+            self.assertEqual(state["windows"]["Aba"].presented, 1)
+            self.assertEqual(popout.scripts.count("window.vulcanFocusTerminal?.()"), 1)
+            main_view.send({"type": "popout", "id": "t1", "title": "Aba"})
+            self.assertEqual(state["windows"]["Aba"].presented, 2)
+            self.assertEqual(popout.scripts.count("window.vulcanFocusTerminal?.()"), 2)
+
+        modules, _state = fake_gi(driver)
+        with mock.patch.dict(sys.modules, modules):
+            self.assertEqual(run_gtk(self.APP, "tok", "4.1"), 0)
+
     @unittest.skipUnless(hasattr(signal, "SIGTERM"), "sem SIGTERM")
     def test_sigterm_no_gtk_sai_do_laco(self):
         """N5 in GTK: Gtk.main() runs in C, so GLib takes SIGTERM and leaves the loop; main() then runs shutdown."""

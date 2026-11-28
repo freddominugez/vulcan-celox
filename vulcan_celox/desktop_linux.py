@@ -270,6 +270,12 @@ def run_gtk(app, token: str, version: str) -> int:
             Runner().stream([opener, uri])
         return True
 
+    def focus_popout(key: str) -> None:
+        """Brings the popped-out window forward and puts the focus in its terminal, as on macOS."""
+        popout_window, popout_view = windows[key]
+        popout_window.present()
+        run_js(popout_view, "window.vulcanFocusTerminal?.()")
+
     def on_message(view, window, body) -> None:
         if not is_app_uri(view.get_uri(), port):
             return  # message from a page that is not the app's
@@ -281,7 +287,7 @@ def run_gtk(app, token: str, version: str) -> int:
         elif kind == "popout" and body.get("id"):
             key = str(body["id"])
             if key in windows:
-                windows[key][0].present()
+                focus_popout(key)
             else:
                 make_window(f"#/popout/{key}", str(body.get("title") or "Terminal"), key)
         elif kind == "copy" and isinstance(body.get("text"), str):
@@ -289,7 +295,7 @@ def run_gtk(app, token: str, version: str) -> int:
             clipboard.set_text(body["text"], -1)
             clipboard.store()
         elif kind == "focusPopout" and str(body.get("id")) in windows:
-            windows[str(body["id"])][0].present()
+            focus_popout(str(body["id"]))
         elif kind == "pickFolder":
             purpose = body.get("purpose")
             restore = purpose == "restore"
