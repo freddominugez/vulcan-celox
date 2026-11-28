@@ -26,6 +26,10 @@ PENDING_DIR = ".restauro-pendente"
 STAGING_PREFIX = ".restauro-preparando-"
 PHASE_FILE = ".fase.json"
 KEPT_OUT = (ASIDE_DIR, PENDING_DIR, LOCK_NAME, LOG_DIR)  # the log in use stays where it is
+# What the Linux/Windows shell keeps for its own window, not the user's data: the launcher page carries the token of the run,
+# and the browser profile is cookies and cache. Same names as in desktop_linux.py. Left out of a new backup; an older backup
+# that holds them still restores, and they are just not put back.
+WINDOW_FILES = ("abrir-janela.html", "janela")
 RESTORE_WAIT = 15.0
 STAMP = re.compile(r"^\d{8}-\d{6}$")
 SQLITE_SIDE_FILES = ("-wal", "-shm", "-journal")
@@ -49,10 +53,12 @@ def _backup_files(data_dir: Path) -> Iterator[Path]:
     for folder, dirs, files in os.walk(data_dir, followlinks=False):
         here = Path(folder)
         if here == data_dir:
-            dirs[:] = [d for d in dirs if d not in KEPT_OUT and not d.startswith(STAGING_PREFIX)]
+            dirs[:] = [d for d in dirs if d not in KEPT_OUT and d not in WINDOW_FILES and not d.startswith(STAGING_PREFIX)]
         for name in sorted(files):
             path = here / name
             if path.is_symlink() or _is_temporary(name) or name.endswith(SQLITE_SIDE_FILES) or name == LOCK_NAME:
+                continue
+            if here == data_dir and name in WINDOW_FILES:
                 continue
             yield path
 
@@ -306,7 +312,7 @@ def apply_pending_restore(data_dir) -> Optional[Path]:
         old_root = json.loads((pending / MANIFEST).read_text(encoding="utf-8")).get("data_dir")
     except (OSError, ValueError):
         old_root = None
-    for entry in _entries(pending, (PHASE_FILE, MANIFEST, *KEPT_OUT)):
+    for entry in _entries(pending, (PHASE_FILE, MANIFEST, *KEPT_OUT, *WINDOW_FILES)):
         if entry.name.lower() not in {name.lower() for name in KEPT_OUT}:
             os.replace(entry, data_dir / entry.name)
     _fix_memory_paths(data_dir, old_root)
