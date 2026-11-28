@@ -24,6 +24,30 @@ REFUSALS = {
 }
 
 
+def _linked_worktree(marker: Path) -> bool:
+    """Whether a .git file belongs to a linked worktree (gitdir: .../worktrees/<name>).
+
+    A submodule's .git file points to .../modules/<name> instead,
+    where <name> may hold slashes. Anything unreadable or
+    unexpected counts as a worktree, the stricter answer."""
+    try:
+        with open(marker, "rb") as handle:
+            text = handle.read(4096).decode("utf-8", "replace")
+    except OSError:
+        return True
+    first = text.splitlines()[0].strip() if text.strip() else ""
+    if not first.startswith("gitdir:"):
+        return True
+    gitdir = Path(first[len("gitdir:"):].strip())
+    if not gitdir.parts:
+        return True
+    if not gitdir.is_absolute():
+        gitdir = marker.parent / gitdir
+    parts = Path(os.path.normpath(str(gitdir))).parts
+    # A submodule keeps its repository under .../modules/<name>, and the name may hold slashes.
+    return len(parts) < 2 or parts[-2] == "worktrees" or "modules" not in parts[:-1]
+
+
 class CodeRoots:
     def __init__(self, app):
         self.app = app
@@ -142,8 +166,10 @@ class CodeRoots:
                 git_mode = (folder / ".git").lstat().st_mode
             except OSError:
                 continue
-            if stat.S_ISREG(git_mode):
+            if stat.S_ISREG(git_mode) and _linked_worktree(folder / ".git"):
                 return {"root": str(folder), "reason": None} if folder in matches else blank
+            if stat.S_ISREG(git_mode):
+                continue  # a submodule: the enclosing approved root still applies
             if stat.S_ISDIR(git_mode):
                 break
         return {"root": str(best), "reason": None}
