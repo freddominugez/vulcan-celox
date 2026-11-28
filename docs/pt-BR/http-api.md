@@ -110,7 +110,7 @@ Arquivos estáticos: qualquer caminho fora de `/api/` e `/ws/` serve a interface
 | POST | `/api/agents/sessions/<sid>/resume` | Retomar a sessão numa aba nova | | 201, 404, 409 |
 | GET | `/api/agents/history` | Busca no histórico das sessões | Query: `q`, `kind` (`pedidos`, `respostas`, `comandos`, `arquivos`), `agent`, `project`, `limit` (padrão 100, de 1 a 500) | 400 |
 | GET | `/api/agents/repos` | Estado git dos projetos, só leitura, com cache de 30 segundos | Query: `fresh` (`1` ou `true` limpa o cache) | |
-| GET | `/api/agents/paired` | Sessão de agente pareada com uma aba | Query: `terminal` | |
+| GET | `/api/agents/paired` | Sessão de agente pareada com uma aba (`session`, `alive`) | Query: `terminal`, `foreground` (`1` acrescenta `foreground`, o que roda em primeiro plano na aba: `codex`, `other`, `unknown` ou `closed`, e `chosen`, o id da sessão escolhida em `PUT /api/agents/current`, ou `null`) | |
 | GET | `/api/agents/current` | Sessão atual e contexto dos prompts | | |
 | PUT | `/api/agents/current` | Escolher a sessão atual | `session_id` (texto, ou `null` para automático) | 400, 404 |
 | POST | `/api/agents/refresh` | Varrer os arquivos de sessão agora | | |
@@ -120,7 +120,7 @@ Arquivos estáticos: qualquer caminho fora de `/api/` e `/ws/` serve a interface
 | Método | Caminho | Para quê | Parâmetros ou corpo | Status relevantes |
 |--------|---------|----------|---------------------|-------------------|
 | GET | `/api/agents/usage` | Tokens e custo estimado por grupo, com o total | Query: `from`, `to` (`AAAA-MM-DD`, dias locais; o padrão são os últimos 30 dias, no máximo 400), `group` (`day` por padrão, `project`, `model`, `agent`, `session`) | 400 |
-| GET | `/api/agents/usage.csv` | O mesmo relatório como download em CSV | A mesma query, com `group` em `session` por padrão | 400 |
+| GET | `/api/agents/usage.csv` | O mesmo relatório como download em CSV | A mesma query (`from`, `to`, `group`), com `group` em `session` por padrão | 400 |
 
 ### Prompts
 
@@ -150,7 +150,7 @@ O escopo de projeto vale só para a pasta de um site, de um projeto Node salvo o
 | GET | `/api/i18n` | Idioma da interface e o dicionário dele | | |
 | GET | `/api/terminals` | Abas abertas | | |
 | POST | `/api/terminals` | Abrir uma aba | `site`, `cwd`, `command`, `theme` (um nome ou `auto`), `agent` (`shell`, `claude` ou `codex`), `title`, `rows`, `cols` (de 1 a 1000; padrão 24 por 80) | 201, 400, 404 |
-| PATCH | `/api/terminals/<tid>` | Renomear a aba | `title` (até 60 caracteres) | 404 |
+| PATCH | `/api/terminals/<tid>` | Renomear a aba ou mudar a cor dela | `title` (até 60 caracteres), `tab_color`, `require_alive` (`true` recusa a mudança se a aba já terminou) | 400, 404, 409 (com `require_alive`, aba encerrada) |
 | DELETE | `/api/terminals/<tid>` | Fechar a aba e gravar a memória | | 404 |
 | GET | `/api/terminals/<tid>/busy` | Se a aba tem processos filhos rodando | | 404 |
 | GET | `/api/terminals/<tid>/public-url` | Primeira URL de túnel na saída da aba de um site compartilhado | | 404 |
@@ -310,16 +310,22 @@ Só leitura: a única escrita põe ou tira uma pasta da lista do próprio app. `
 
 | Método | Caminho | Para quê | Parâmetros ou corpo | Status relevantes |
 |--------|---------|----------|---------------------|-------------------|
-| GET | `/api/files/roots` | Pastas da tela Código: as conhecidas e as escolhidas | | |
+| GET | `/api/files/roots` | Pastas da tela Código: as conhecidas e as escolhidas | Query: `terminal` (opcional; acrescenta `context`, a raiz para a aba) | |
 | POST | `/api/files/roots` | Escolher uma pasta (no máximo 50) | `path` | 400, 403 |
 | DELETE | `/api/files/roots` | Tirar uma pasta escolhida da lista. Nada é apagado | Query: `path` | 400 |
 | GET | `/api/files/tree` | Uma pasta da árvore, com os ignorados marcados | Query: `root`, `path` | 400, 403, 404 |
 | GET | `/api/files/read` | Texto de um arquivo, com as mesmas regras do visor de código | Query: `root`, `path` | 400, 403, 404, 413 |
-| GET | `/api/files/diff` | O arquivo contra o último commit, lido com `cat-file` | Query: `root`, `path` | 400, 403 |
-| GET | `/api/files/changes` | O que mudou no disco desde o cursor, com o autor quando uma sessão de agente registrou | Query: `root`, `since`, `open` (repetível), `file` | 400, 403 |
+| GET | `/api/files/diff` | O arquivo contra o último commit, lido com `cat-file`. A resposta traz `base`, o commit comparado | Query: `root`, `path` | 400, 403 |
+| GET | `/api/files/changes` | O que mudou no disco desde o cursor, com o autor quando uma sessão de agente registrou | Query: `root`, `since`, `open` (repetível), `file`, `client` (id do observador), `source` (`disk` tira a autoria) | 400, 403 |
 | GET | `/api/files/search` | Busca de texto nos arquivos do Git, sem textconv | Query: `root`, `q` | 400 |
 | GET | `/api/files/photo` | Arquivos da foto atual do disco, para a abertura rápida | Query: `root` | 400, 403 |
 | GET | `/api/files/git` | Estado do Git por arquivo (`M`, `U`, `D`), do índice comparado com o disco, com a branch. Guardado por raiz | Query: `root` | 400, 403 |
+
+`context`, em `GET /api/files/roots?terminal=<tid>`, é `{"root": <pasta>, "reason": null}` com a raiz aprovada mais específica que contém a pasta atual da aba. Fica `{"root": null, "reason": "choose"}` quando a aba não existe, quando a pasta dela não está dentro de uma raiz aprovada ou quando ela está numa worktree vinculada (pasta com arquivo `.git`) que não foi aprovada como raiz.
+
+`client`, em `GET /api/files/changes`, identifica o observador: de 1 a 64 letras, dígitos, `_` ou `-`, senão 400. Cada observador guarda as próprias pastas abertas (`open`) e o próprio arquivo (`file`), para que duas telas observando a mesma raiz não apaguem a escolha uma da outra. Com `source=disk`, a resposta traz só o que o disco viu: `agent` vem `null` em cada evento e `attributed` vem vazio.
+
+`GET /api/files/diff` responde `reason: "previous_unavailable"` quando não há versão anterior para comparar: o repositório ainda não tem commit (`available: false`), ou o conteúdo do commit não está neste clone local, como num clone parcial (`available: true`, `status: "unknown"`, `old` vazio e `complete: false`). Quando há commit, `base` traz o hash dele; as recusas, como `binary` ou `outside`, vêm sem `base`.
 
 ## Identidade das abas e vínculo dos post-its
 

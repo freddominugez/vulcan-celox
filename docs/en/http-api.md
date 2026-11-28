@@ -110,7 +110,7 @@ Static files: any path outside `/api/` and `/ws/` serves the interface, `GET` on
 | POST | `/api/agents/sessions/<sid>/resume` | Resume the session in a new tab | | 201, 404, 409 |
 | GET | `/api/agents/history` | Search across session history | Query: `q`, `kind` (`pedidos`, `respostas`, `comandos`, `arquivos`), `agent`, `project`, `limit` (default 100, 1 to 500) | 400 |
 | GET | `/api/agents/repos` | Git state of the projects, read-only, with a 30 second cache | Query: `fresh` (`1` or `true` clears the cache) | |
-| GET | `/api/agents/paired` | Agent session paired with a tab | Query: `terminal` | |
+| GET | `/api/agents/paired` | Agent session paired with a tab (`session`, `alive`) | Query: `terminal`, `foreground` (`1` adds `foreground`, what runs in the tab's foreground: `codex`, `other`, `unknown` or `closed`, and `chosen`, the id of the session chosen with `PUT /api/agents/current`, or `null`) | |
 | GET | `/api/agents/current` | Current session and prompt context | | |
 | PUT | `/api/agents/current` | Choose the current session | `session_id` (text, or `null` for automatic) | 400, 404 |
 | POST | `/api/agents/refresh` | Scan the session files now | | |
@@ -120,7 +120,7 @@ Static files: any path outside `/api/` and `/ws/` serves the interface, `GET` on
 | Method | Path | Purpose | Parameters or body | Notable status |
 |--------|------|---------|--------------------|----------------|
 | GET | `/api/agents/usage` | Tokens and estimated cost per group, with the total | Query: `from`, `to` (`YYYY-MM-DD`, local days; default is the last 30 days, maximum 400), `group` (`day` by default, `project`, `model`, `agent`, `session`) | 400 |
-| GET | `/api/agents/usage.csv` | The same report as a CSV download | Same query, with `group` defaulting to `session` | 400 |
+| GET | `/api/agents/usage.csv` | The same report as a CSV download | Same query (`from`, `to`, `group`), with `group` defaulting to `session` | 400 |
 
 ### Prompts
 
@@ -150,7 +150,7 @@ Project scope works only for the folder of a site, a saved Node project or an in
 | GET | `/api/i18n` | Interface language and its dictionary | | |
 | GET | `/api/terminals` | Open tabs | | |
 | POST | `/api/terminals` | Open a tab | `site`, `cwd`, `command`, `theme` (a name or `auto`), `agent` (`shell`, `claude` or `codex`), `title`, `rows`, `cols` (1 to 1000; default 24 by 80) | 201, 400, 404 |
-| PATCH | `/api/terminals/<tid>` | Rename the tab | `title` (up to 60 characters) | 404 |
+| PATCH | `/api/terminals/<tid>` | Rename the tab or change its color | `title` (up to 60 characters), `tab_color`, `require_alive` (`true` refuses the change if the tab has already ended) | 400, 404, 409 (with `require_alive`, tab ended) |
 | DELETE | `/api/terminals/<tid>` | Close the tab and record its memory | | 404 |
 | GET | `/api/terminals/<tid>/busy` | Whether the tab has child processes running | | 404 |
 | GET | `/api/terminals/<tid>/public-url` | First tunnel URL in the output of a shared site's tab | | 404 |
@@ -310,16 +310,22 @@ Read only: the one write adds or removes a folder from the app's own list. `root
 
 | Method | Path | Purpose | Parameters or body | Notable status |
 |--------|------|---------|--------------------|----------------|
-| GET | `/api/files/roots` | Folders of the Code screen: known ones and chosen ones | | |
+| GET | `/api/files/roots` | Folders of the Code screen: known ones and chosen ones | Query: `terminal` (optional; adds `context`, the root for the tab) | |
 | POST | `/api/files/roots` | Choose a folder (at most 50) | `path` | 400, 403 |
 | DELETE | `/api/files/roots` | Take a chosen folder off the list. Nothing is deleted | Query: `path` | 400 |
 | GET | `/api/files/tree` | One folder of the tree, with ignored entries marked | Query: `root`, `path` | 400, 403, 404 |
 | GET | `/api/files/read` | Text of a file, with the same rules as the code viewer | Query: `root`, `path` | 400, 403, 404, 413 |
-| GET | `/api/files/diff` | The file against the last commit, read with `cat-file` | Query: `root`, `path` | 400, 403 |
-| GET | `/api/files/changes` | What changed on disk since the cursor, with the author when an agent session recorded it | Query: `root`, `since`, `open` (repeatable), `file` | 400, 403 |
+| GET | `/api/files/diff` | The file against the last commit, read with `cat-file`. The response carries `base`, the commit compared | Query: `root`, `path` | 400, 403 |
+| GET | `/api/files/changes` | What changed on disk since the cursor, with the author when an agent session recorded it | Query: `root`, `since`, `open` (repeatable), `file`, `client` (observer id), `source` (`disk` drops the authorship) | 400, 403 |
 | GET | `/api/files/search` | Text search in the files Git tracks, without textconv | Query: `root`, `q` | 400 |
 | GET | `/api/files/photo` | Files in the current photo of the disk, for the quick open | Query: `root` | 400, 403 |
 | GET | `/api/files/git` | Git state per file (`M`, `U`, `D`), from the index compared with the disk, with the branch. Cached per root | Query: `root` | 400, 403 |
+
+`context`, in `GET /api/files/roots?terminal=<tid>`, is `{"root": <folder>, "reason": null}` with the most specific approved root that holds the tab's current folder. It is `{"root": null, "reason": "choose"}` when the tab does not exist, when its folder is not inside an approved root, or when it is in a linked worktree (a folder with a `.git` file) that was not approved as a root.
+
+`client`, in `GET /api/files/changes`, identifies the observer: 1 to 64 letters, digits, `_` or `-`, otherwise 400. Each observer keeps its own open folders (`open`) and its own file (`file`), so two screens watching the same root do not erase each other's choice. With `source=disk`, the response carries only what the disk saw: `agent` is `null` on every event and `attributed` is empty.
+
+`GET /api/files/diff` answers `reason: "previous_unavailable"` when there is no previous version to compare against: the repository has no commit yet (`available: false`), or the commit's content is not in this local clone, as in a partial clone (`available: true`, `status: "unknown"`, empty `old` and `complete: false`). When there is a commit, `base` carries its hash; refusals such as `binary` or `outside` come without `base`.
 
 ## Terminal tab identity and sticky note links
 
