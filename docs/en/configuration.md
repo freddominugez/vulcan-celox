@@ -11,7 +11,7 @@ Run from source with `python3 -m vulcan_celox <flag>`.
 | `--doctor` | JSON with backend, environment, sites, agents, prices and 30-day usage |
 | `--reindexar-agentes` | Rebuilds the agent session index |
 | `--podar-agentes [DAYS]` | Deletes events of sessions idle for more than DAYS (default 180). Never automatic. Summaries stay |
-| `--instalar-hook` | Adds the pairing hook to `~/.claude/settings.json`, with a backup |
+| `--instalar-hook` | Adds the pairing hook (`SessionStart`) and the attention hook (`Notification` and `Stop`) to `~/.claude/settings.json`, with a backup |
 | `--tk` | Old tkinter interface (fallback) |
 | `--selftest` | Smoke test of the tkinter interface |
 | `--version` | Version |
@@ -39,7 +39,9 @@ Linux launcher: `vulcan-celox --check`, `vulcan-celox --instalar-dependencias`.
 | `<data>/.app.lock` | Marks the folder as in use, so a restore waits for the previous instance to leave. Not included in backups |
 | `<data>/.restauros/` | Data set aside by a restore, one folder per date. Not included in backups |
 | `<data>/logs/` | `servidor.log` (server log, 1 MB and 3 files) and `servidor-erro.log` (process error output, cut at startup above 1 MB). Masked, 0600, left out of backups |
-| `<data>/pairings/` | Written by the optional hook |
+| `<data>/hooks/` | Scripts of the optional hooks, written by `--instalar-hook` |
+| `<data>/pairings/` | Written by the optional pairing hook |
+| `<data>/attention/` | Written by the optional attention hook: only the notice type and the time |
 | `<data>/TAREFAS.md`, `INDICE.md` | Generated indexes |
 | `<project>/.vulcan/prompts/` | Project prompts, created only with confirmation |
 | `<project>/TAREFAS.md` | Opt-in, written only inside a marked block |
@@ -56,11 +58,12 @@ A file that is not valid JSON, or a corrupted database, is renamed to `*.corrupt
 | `VULCAN_AUTOSTART=0` | Do not start Lerd with the app |
 | `VULCAN_UPDATE_CHECK=0` | Never check for a new version (tests and captures) |
 | `VULCAN_AGENTS=0` | Do not start the agent index |
-| `VULCAN_LERD_BIN`, `VULCAN_VALET_BIN`, `VULCAN_ZSTD_BIN` | Path of each tool |
+| `VULCAN_LERD_BIN`, `VULCAN_VALET_BIN`, `VULCAN_ZSTD_BIN`, `VULCAN_GH_BIN` | Path of each tool. An empty `VULCAN_GH_BIN` turns off the PR status |
 | `VULCAN_LERD_API`, `VULCAN_LERD_DATA`, `VULCAN_VALET_HOME` | Lerd API address, Lerd data, Valet folder |
 | `VULCAN_ANTHROPIC_BASE_URL` | Anthropic API base (proxy or test server) |
 | `VULCAN_KEYSTORE=memory` | Keep the API key in memory (tests and captures) |
 | `VULCAN_EDITOR` | Editor opened by the app |
+| `VULCAN_LANGUAGE` | Language of the interface, the server and the macOS shell: `en`, `pt` or `es` (also `en-US`, `pt-BR`, `es-ES`). Wins over the language chosen in Settings. An unknown value uses English |
 | `VULCAN_PYTHON`, `VULCAN_PYTHON_ONLY=1` | Python used by the macOS shell; `ONLY` skips the other candidates |
 | `VULCAN_INSPECT=1` | Enables the web inspector (development only) |
 | `VULCAN_LINUX_MODE` | Forces the Linux window mode |

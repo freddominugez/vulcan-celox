@@ -15,7 +15,7 @@ Who this protects: one developer on their own machine, whose terminals and agent
 
 - Data folder 0700, files 0600. On Windows these modes have no effect, and the protection is that of the user profile (`%APPDATA%`).
 - Anthropic key in the Keychain (macOS), Secret Service (Linux) or Credential Manager (Windows). On macOS and Linux it is always passed by stdin, never by argv. Never shown in the interface or written to a file.
-- AI documentation happens only on click. A dialog first shows the size of the text and how many secrets were masked. Masking runs before the text is cut.
+- AI documentation happens only on click. A dialog first shows the size of the text and how many secrets were masked. Masking runs before the text is cut. The server sends only with the `preview_id` of the preview that was opened, and it sends exactly that text, once.
 - `.env` files of projects are never opened.
 - Session memory is masked when saved, with `[secret]` in English and `[segredo]` in Portuguese (both spellings count as already masked), before the 2,000 line cut, using the same patterns as AI documentation. Input typed with echo off in canonical mode, which is what `sudo`, `ssh` and `getpass` use, is left out of the command list. Windows does not expose that mode, so there it is still recorded. Patterns can miss an unusual secret.
 - Not masked: `notes.json` and `tasks.json`, which hold your own editable text, and `agentes.db`, which indexes what is already in the agent JSONL files. Memories saved before this change stay as they are until you use **Mask** in Settings.

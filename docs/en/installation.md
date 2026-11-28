@@ -74,5 +74,7 @@ sudo apt install ./vulcan-celox_<version>_all.deb
 vulcan-celox --check
 ```
 
-Python 3.9+ is the only build requirement. The window uses GTK and WebKit, or Chromium/Chrome in app mode, or the browser. Shortcuts use Ctrl+Shift. Libraries can be installed with `vulcan-celox --instalar-dependencias` (apt, dnf or pacman), with your permission.
+Python 3.9+ is the only build requirement. The window uses GTK and WebKit, or Chromium/Chrome in app mode, or the browser. Shortcuts use Ctrl+Shift.
+
+The GTK window needs **WebKitGTK 2.40 or newer** (released in March 2023). The terminal (xterm.js 6) uses class static blocks, which JavaScriptCore ships only from that version on, the same generation as Safari 16.4. With an older WebKitGTK xterm.js does not load and terminals do not open: use Chromium or Chrome in app mode (`vulcan-celox --mode app`, or `VULCAN_LINUX_MODE=app`) or the browser (`--mode browser`). Libraries can be installed with `vulcan-celox --instalar-dependencias` (apt, dnf or pacman), with your permission.
 

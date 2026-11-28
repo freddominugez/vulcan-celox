@@ -58,7 +58,7 @@ Arquivos estáticos: qualquer caminho fora de `/api/` e `/ws/` serve a interface
 | 413 | Corpo acima de 1 MiB |
 | 415 | Escrita sem `Content-Type: application/json` |
 | 421 | `Host` não permitido |
-| 500 | Erro interno, ou um comando do sistema falhou |
+| 500 | Erro interno, ou um comando do sistema falhou. O erro interno responde só `erro interno; o detalhe ficou no log do servidor`, sem o texto da exceção, que fica em `logs/servidor.log` |
 | 502 | O Lerd recusou a operação |
 | 503 | A aba não leu o texto colado |
 
@@ -86,7 +86,7 @@ Arquivos estáticos: qualquer caminho fora de `/api/` e `/ws/` serve a interface
 | GET | `/api/guide` | Passos do guia do Início | | |
 | PUT | `/api/guide` | Pular ou restaurar o guia, ou dispensar o passo do Lerd | `skipped`, `lerd_skipped` (bool) | 400 |
 | POST | `/api/guide/lerd/install` | Abre um terminal à vista com o instalador oficial do Lerd | | 409 no Windows |
-| GET | `/api/update` | Estado do aviso de versão. Consulta o GitHub se ligado e se a última consulta tem mais de um dia | | |
+| GET | `/api/update` | Estado do aviso de versão. Consulta o GitHub se ligado e se a última consulta tem mais de um dia. A consulta não trava as outras chamadas: enquanto ela corre, outro `GET` responde na hora com o estado salvo, e um `PUT` feito no meio é preservado | | |
 | PUT | `/api/update` | Ligar ou desligar o aviso, ou marcar uma versão como vista | `enabled` (bool), `dismissed` (versão) | 400 |
 | POST | `/api/update/check` | Consultar agora | | 409 com `VULCAN_UPDATE_CHECK=0` |
 | GET | `/api/data/backup` | Pasta do backup, último backup e se há restauração preparada | | |
@@ -110,7 +110,7 @@ Arquivos estáticos: qualquer caminho fora de `/api/` e `/ws/` serve a interface
 | POST | `/api/agents/sessions/<sid>/resume` | Retomar a sessão numa aba nova | | 201, 404, 409 |
 | GET | `/api/agents/history` | Busca no histórico das sessões | Query: `q`, `kind` (`pedidos`, `respostas`, `comandos`, `arquivos`), `agent`, `project`, `limit` (padrão 100, de 1 a 500) | 400 |
 | GET | `/api/agents/repos` | Estado git dos projetos, só leitura, com cache de 30 segundos | Query: `fresh` (`1` ou `true` limpa o cache) | |
-| GET | `/api/agents/paired` | Sessão de agente pareada com uma aba | Query: `terminal` | |
+| GET | `/api/agents/paired` | Sessão de agente pareada com uma aba (`session`, `alive`) | Query: `terminal`, `foreground` (`1` acrescenta `foreground`, o que roda em primeiro plano na aba: `codex`, `other`, `unknown` ou `closed`, e `chosen`, o id da sessão escolhida em `PUT /api/agents/current`, ou `null`) | |
 | GET | `/api/agents/current` | Sessão atual e contexto dos prompts | | |
 | PUT | `/api/agents/current` | Escolher a sessão atual | `session_id` (texto, ou `null` para automático) | 400, 404 |
 | POST | `/api/agents/refresh` | Varrer os arquivos de sessão agora | | |
@@ -120,7 +120,7 @@ Arquivos estáticos: qualquer caminho fora de `/api/` e `/ws/` serve a interface
 | Método | Caminho | Para quê | Parâmetros ou corpo | Status relevantes |
 |--------|---------|----------|---------------------|-------------------|
 | GET | `/api/agents/usage` | Tokens e custo estimado por grupo, com o total | Query: `from`, `to` (`AAAA-MM-DD`, dias locais; o padrão são os últimos 30 dias, no máximo 400), `group` (`day` por padrão, `project`, `model`, `agent`, `session`) | 400 |
-| GET | `/api/agents/usage.csv` | O mesmo relatório como download em CSV | A mesma query, com `group` em `session` por padrão | 400 |
+| GET | `/api/agents/usage.csv` | O mesmo relatório como download em CSV | A mesma query (`from`, `to`, `group`), com `group` em `session` por padrão | 400 |
 
 ### Prompts
 
@@ -150,7 +150,7 @@ O escopo de projeto vale só para a pasta de um site, de um projeto Node salvo o
 | GET | `/api/i18n` | Idioma da interface e o dicionário dele | | |
 | GET | `/api/terminals` | Abas abertas | | |
 | POST | `/api/terminals` | Abrir uma aba | `site`, `cwd`, `command`, `theme` (um nome ou `auto`), `agent` (`shell`, `claude` ou `codex`), `title`, `rows`, `cols` (de 1 a 1000; padrão 24 por 80) | 201, 400, 404 |
-| PATCH | `/api/terminals/<tid>` | Renomear a aba | `title` (até 60 caracteres) | 404 |
+| PATCH | `/api/terminals/<tid>` | Renomear a aba ou mudar a cor dela | `title` (até 60 caracteres), `tab_color`, `require_alive` (`true` recusa a mudança se a aba já terminou) | 400, 404, 409 (com `require_alive`, aba encerrada) |
 | DELETE | `/api/terminals/<tid>` | Fechar a aba e gravar a memória | | 404 |
 | GET | `/api/terminals/<tid>/busy` | Se a aba tem processos filhos rodando | | 404 |
 | GET | `/api/terminals/<tid>/public-url` | Primeira URL de túnel na saída da aba de um site compartilhado | | 404 |
@@ -259,13 +259,15 @@ A chave nunca sai do servidor: as respostas mostram só a forma mascarada. Nada 
 | PATCH | `/api/ai/config` | Escolher o modelo | `model` | 400 |
 | PUT | `/api/ai/key` | Validar a chave na Anthropic e guardá-la | `key` | 400, 500 |
 | DELETE | `/api/ai/key` | Apagar a chave | | |
-| GET | `/api/ai/preview/session/<sid>` | Tamanho e estatísticas do que seria enviado para uma sessão; não envia nada | | 404 |
+| GET | `/api/ai/preview/session/<sid>` | Tamanho e estatísticas do que seria enviado para uma sessão, com `preview_id` e `sha256`; não envia nada | | 404 |
 | GET | `/api/ai/preview/general` | O mesmo para a documentação geral | | |
-| POST | `/api/ai/docs/session/<sid>` | Gerar a documentação de uma sessão em segundo plano | | 202, 404, 409 |
-| POST | `/api/ai/docs/general` | Gerar a documentação geral em segundo plano | | 202, 409 |
+| POST | `/api/ai/docs/session/<sid>` | Gerar a documentação de uma sessão em segundo plano, com o texto exato da prévia | `preview_id` (da prévia desta sessão) | 202, 400, 404, 409 |
+| POST | `/api/ai/docs/general` | Gerar a documentação geral em segundo plano, com o texto exato da prévia | `preview_id` (da prévia geral) | 202, 400, 409 |
 | GET | `/api/ai/jobs` | Gerações e quantas estão rodando | | |
 
 As respostas 409 significam que não há chave configurada, que já existe uma geração em andamento para o mesmo item ou (documentação geral) que ainda não há sessões de terminal.
+
+A prévia guarda no servidor o texto exato que seria enviado e devolve `preview_id` (32 caracteres hexadecimais) e `sha256`, o SHA-256 do texto de sistema, um byte nulo e o texto do usuário. O envio exige esse `preview_id` no corpo e manda aquele texto, sem recalcular. Sem `preview_id`, com um id de outro alvo ou com uma prévia de mais de 30 minutos, a resposta é 400 (`prévia ausente ou expirada: abra a prévia de novo antes de enviar`) e nada sai da máquina. Cada prévia vale um envio: ela é consumida quando a geração começa. Um 409 não a consome.
 
 ### Caderno
 
@@ -308,18 +310,26 @@ Id desconhecido devolve 404. Valor inválido devolve 400. Em `site`, `*` signifi
 
 Só leitura: a única escrita põe ou tira uma pasta da lista do próprio app. `root` precisa ser uma pasta que o app conhece ou que foi escolhida; `path` é relativo a ela.
 
+Cada item de `roots` traz `unavailable`: `null`, ou `"link"` quando uma pasta escolhida virou link ou passou a ficar sob um. Esse item continua na lista com o caminho gravado (não o resolvido), `exists: false` e `removable: true`, para poder ser tirado, e segue recusado (403, `root_refused`) em `tree`, `read`, `diff` e nas outras rotas. `DELETE /api/files/roots?path=X` tira só a entrada `X` quando ela está exatamente na lista, e a pasta para onde o link aponta fica, se também foi escolhida. Sem essa correspondência exata, tira a escolhida que resolve para o mesmo lugar.
+
 | Método | Caminho | Para quê | Parâmetros ou corpo | Status relevantes |
 |--------|---------|----------|---------------------|-------------------|
-| GET | `/api/files/roots` | Pastas da tela Código: as conhecidas e as escolhidas | | |
+| GET | `/api/files/roots` | Pastas da tela Código: as conhecidas e as escolhidas | Query: `terminal` (opcional; acrescenta `context`, a raiz para a aba) | |
 | POST | `/api/files/roots` | Escolher uma pasta (no máximo 50) | `path` | 400, 403 |
 | DELETE | `/api/files/roots` | Tirar uma pasta escolhida da lista. Nada é apagado | Query: `path` | 400 |
 | GET | `/api/files/tree` | Uma pasta da árvore, com os ignorados marcados | Query: `root`, `path` | 400, 403, 404 |
 | GET | `/api/files/read` | Texto de um arquivo, com as mesmas regras do visor de código | Query: `root`, `path` | 400, 403, 404, 413 |
-| GET | `/api/files/diff` | O arquivo contra o último commit, lido com `cat-file` | Query: `root`, `path` | 400, 403 |
-| GET | `/api/files/changes` | O que mudou no disco desde o cursor, com o autor quando uma sessão de agente registrou | Query: `root`, `since`, `open` (repetível), `file` | 400, 403 |
+| GET | `/api/files/diff` | O arquivo contra o último commit, lido com `cat-file`. A resposta traz `base`, o commit comparado | Query: `root`, `path` | 400, 403 |
+| GET | `/api/files/changes` | O que mudou no disco desde o cursor, com o autor quando uma sessão de agente registrou | Query: `root`, `since`, `open` (repetível), `file`, `client` (id do observador), `source` (`disk` tira a autoria) | 400, 403 |
 | GET | `/api/files/search` | Busca de texto nos arquivos do Git, sem textconv | Query: `root`, `q` | 400 |
 | GET | `/api/files/photo` | Arquivos da foto atual do disco, para a abertura rápida | Query: `root` | 400, 403 |
 | GET | `/api/files/git` | Estado do Git por arquivo (`M`, `U`, `D`), do índice comparado com o disco, com a branch. Guardado por raiz | Query: `root` | 400, 403 |
+
+`context`, em `GET /api/files/roots?terminal=<tid>`, é `{"root": <pasta>, "reason": null}` com a raiz aprovada mais específica que contém a pasta atual da aba. Fica `{"root": null, "reason": "choose"}` quando a aba não existe, quando a pasta dela não está dentro de uma raiz aprovada ou quando ela está numa worktree vinculada (arquivo `.git` com `gitdir` em `.../worktrees/<nome>`) que não foi aprovada como raiz. Um submódulo Git (arquivo `.git` com `gitdir` sob `.../modules/`) dentro de um projeto aprovado recebe a raiz aprovada mais específica. Um `.git` ilegível ou fora desses formatos conta como worktree.
+
+`client`, em `GET /api/files/changes`, identifica o observador: de 1 a 64 letras, dígitos, `_` ou `-`, senão 400. Cada observador guarda as próprias pastas abertas (`open`) e o próprio arquivo (`file`), para que duas telas observando a mesma raiz não apaguem a escolha uma da outra. Com `source=disk`, a resposta traz só o que o disco viu: `agent` vem `null` em cada evento e `attributed` vem vazio.
+
+`GET /api/files/diff` responde `reason: "previous_unavailable"` quando não há versão anterior para comparar: o repositório ainda não tem commit (`available: false`), ou o conteúdo do commit não está neste clone local, como num clone parcial (`available: true`, `status: "unknown"`, `old` vazio e `complete: false`). Quando há commit, `base` traz o hash dele; as recusas, como `binary` ou `outside`, vêm sem `base`.
 
 ## Identidade das abas e vínculo dos post-its
 
@@ -343,4 +353,4 @@ O handshake exige `Upgrade: websocket`, `Sec-WebSocket-Version: 13` e `Sec-WebSo
 | Cliente para servidor | Texto | `{"type": "input", "data": "..."}`: entrada do terminal como texto |
 | Cliente para servidor | Texto | `{"type": "resize", "rows": <n>, "cols": <n>}`: de 1 a 1000 linhas e colunas; outros valores são ignorados |
 
-Quadros de texto que não sejam um objeto JSON, ou com outro `type`, são ignorados. Uma mensagem tem limite de 16 MiB. Um cliente que fica mais de 4 MiB atrasado ao receber é desligado, para não segurar o terminal nem os outros clientes.
+Todo quadro do cliente precisa vir mascarado, como manda o protocolo: um quadro sem máscara fecha a conexão com o código 1002, e o conteúdo é descartado sem chegar ao terminal. Quadros de texto que não sejam um objeto JSON, ou com outro `type`, são ignorados. Uma mensagem tem limite de 16 MiB. Um cliente que fica mais de 4 MiB atrasado ao receber é desligado, para não segurar o terminal nem os outros clientes.

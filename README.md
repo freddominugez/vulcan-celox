@@ -98,7 +98,7 @@ The creation of this code was assisted by AI. Every change goes through the test
 
 ## License
 
-[MIT](LICENSE). Third-party code in `vulcan_celox/web/vendor` is MIT too: see [LICENSES.md](vulcan_celox/web/vendor/LICENSES.md).
+[MIT](LICENSE). Third-party code in `vulcan_celox/web/vendor` is MIT too, except the Inter font, which is OFL-1.1: see [LICENSES.md](vulcan_celox/web/vendor/LICENSES.md).
 
 Vulcan Celox is independent and is not affiliated with Anthropic, OpenAI, Laravel, Lerd, Supabase or Vercel. Product names belong to their owners.
 
