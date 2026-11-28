@@ -97,14 +97,21 @@ def read_json(path: Path, default: Any) -> Any:
         with open(path, "r", encoding="utf-8") as fh:
             return json.load(fh)
     except (ValueError, UnicodeDecodeError):
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        corrupt = path.with_name(f"{path.name}.corrupt-{stamp}")
-        n = 1
-        while corrupt.exists():
-            corrupt = path.with_name(f"{path.name}.corrupt-{stamp}-{n}")
-            n += 1
-        os.replace(str(path), str(corrupt))
+        set_aside(path, "corrupt")
         return copy.deepcopy(default)
+
+
+def set_aside(path: Path, label: str) -> Path:
+    """Renames a file the app cannot use to <name>.<label>-<timestamp>, never over another one: nothing is lost."""
+    path = Path(path)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target = path.with_name(f"{path.name}.{label}-{stamp}")
+    n = 1
+    while target.exists():
+        target = path.with_name(f"{path.name}.{label}-{stamp}-{n}")
+        n += 1
+    os.replace(str(path), str(target))
+    return target
 
 
 class Store:
@@ -164,6 +171,10 @@ def migrate_legacy(store: Store, legacy_root: Path) -> Dict[str, int]:
     sites = read_json_readonly(legacy_root / "sites.json")
     if isinstance(sites, dict) and sites:
         current = store.load("sites", {})
+        if not isinstance(current, dict):
+            # valid JSON of another kind: kept beside it, as a corrupt file is, and the migration goes on with a fresh object
+            set_aside(store.path("sites"), "invalid")
+            current = {}
         for name, path in sites.items():
             if isinstance(name, str) and isinstance(path, str):
                 current.setdefault(name, path)
