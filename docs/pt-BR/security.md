@@ -15,7 +15,7 @@ Quem isto protege: um dev na própria máquina, cujos terminais e agentes já t�
 
 - Pasta de dados 0700, arquivos 0600. No Windows esses modos não têm efeito, e a proteção é a do perfil do usuário (`%APPDATA%`).
 - Chave da Anthropic no Keychain (macOS), no Secret Service (Linux) ou no Gerenciador de Credenciais (Windows). No macOS e no Linux, sempre pelo stdin, nunca por argv. Nunca aparece na interface nem em arquivo.
-- Documentação com IA só por clique. Um diálogo mostra antes o tamanho do texto e quantos segredos foram mascarados. A máscara roda antes de cortar o texto.
+- Documentação com IA só por clique. Um diálogo mostra antes o tamanho do texto e quantos segredos foram mascarados. A máscara roda antes de cortar o texto. O servidor só envia com o `preview_id` da prévia aberta, e envia exatamente o texto dela, uma vez.
 - O `.env` dos projetos nunca é aberto.
 - A memória da sessão é mascarada ao gravar, com `[segredo]` em português e `[secret]` em inglês (as duas grafias contam como já mascaradas), antes do corte de 2.000 linhas, com os mesmos padrões da documentação com IA. O que é digitado com eco desligado em modo canônico, que é o que `sudo`, `ssh` e `getpass` usam, fica fora da lista de comandos. O Windows não expõe esse modo, então lá ainda é registrado. Os padrões podem deixar passar um segredo incomum.
 - Não são mascarados: `notes.json` e `tasks.json`, que guardam o seu próprio texto editável, e `agentes.db`, que indexa o que já está nos JSONL dos agentes. Memórias gravadas antes desta mudança ficam como estão até você usar **Mascarar** em Configurações.

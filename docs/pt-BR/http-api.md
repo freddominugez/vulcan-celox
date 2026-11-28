@@ -58,7 +58,7 @@ Arquivos estáticos: qualquer caminho fora de `/api/` e `/ws/` serve a interface
 | 413 | Corpo acima de 1 MiB |
 | 415 | Escrita sem `Content-Type: application/json` |
 | 421 | `Host` não permitido |
-| 500 | Erro interno, ou um comando do sistema falhou |
+| 500 | Erro interno, ou um comando do sistema falhou. O erro interno responde só `erro interno; o detalhe ficou no log do servidor`, sem o texto da exceção, que fica em `logs/servidor.log` |
 | 502 | O Lerd recusou a operação |
 | 503 | A aba não leu o texto colado |
 
@@ -86,7 +86,7 @@ Arquivos estáticos: qualquer caminho fora de `/api/` e `/ws/` serve a interface
 | GET | `/api/guide` | Passos do guia do Início | | |
 | PUT | `/api/guide` | Pular ou restaurar o guia, ou dispensar o passo do Lerd | `skipped`, `lerd_skipped` (bool) | 400 |
 | POST | `/api/guide/lerd/install` | Abre um terminal à vista com o instalador oficial do Lerd | | 409 no Windows |
-| GET | `/api/update` | Estado do aviso de versão. Consulta o GitHub se ligado e se a última consulta tem mais de um dia | | |
+| GET | `/api/update` | Estado do aviso de versão. Consulta o GitHub se ligado e se a última consulta tem mais de um dia. A consulta não trava as outras chamadas: enquanto ela corre, outro `GET` responde na hora com o estado salvo, e um `PUT` feito no meio é preservado | | |
 | PUT | `/api/update` | Ligar ou desligar o aviso, ou marcar uma versão como vista | `enabled` (bool), `dismissed` (versão) | 400 |
 | POST | `/api/update/check` | Consultar agora | | 409 com `VULCAN_UPDATE_CHECK=0` |
 | GET | `/api/data/backup` | Pasta do backup, último backup e se há restauração preparada | | |
@@ -259,13 +259,15 @@ A chave nunca sai do servidor: as respostas mostram só a forma mascarada. Nada 
 | PATCH | `/api/ai/config` | Escolher o modelo | `model` | 400 |
 | PUT | `/api/ai/key` | Validar a chave na Anthropic e guardá-la | `key` | 400, 500 |
 | DELETE | `/api/ai/key` | Apagar a chave | | |
-| GET | `/api/ai/preview/session/<sid>` | Tamanho e estatísticas do que seria enviado para uma sessão; não envia nada | | 404 |
+| GET | `/api/ai/preview/session/<sid>` | Tamanho e estatísticas do que seria enviado para uma sessão, com `preview_id` e `sha256`; não envia nada | | 404 |
 | GET | `/api/ai/preview/general` | O mesmo para a documentação geral | | |
-| POST | `/api/ai/docs/session/<sid>` | Gerar a documentação de uma sessão em segundo plano | | 202, 404, 409 |
-| POST | `/api/ai/docs/general` | Gerar a documentação geral em segundo plano | | 202, 409 |
+| POST | `/api/ai/docs/session/<sid>` | Gerar a documentação de uma sessão em segundo plano, com o texto exato da prévia | `preview_id` (da prévia desta sessão) | 202, 400, 404, 409 |
+| POST | `/api/ai/docs/general` | Gerar a documentação geral em segundo plano, com o texto exato da prévia | `preview_id` (da prévia geral) | 202, 400, 409 |
 | GET | `/api/ai/jobs` | Gerações e quantas estão rodando | | |
 
 As respostas 409 significam que não há chave configurada, que já existe uma geração em andamento para o mesmo item ou (documentação geral) que ainda não há sessões de terminal.
+
+A prévia guarda no servidor o texto exato que seria enviado e devolve `preview_id` (32 caracteres hexadecimais) e `sha256`, o SHA-256 do texto de sistema, um byte nulo e o texto do usuário. O envio exige esse `preview_id` no corpo e manda aquele texto, sem recalcular. Sem `preview_id`, com um id de outro alvo ou com uma prévia de mais de 30 minutos, a resposta é 400 (`prévia ausente ou expirada: abra a prévia de novo antes de enviar`) e nada sai da máquina. Cada prévia vale um envio: ela é consumida quando a geração começa. Um 409 não a consome.
 
 ### Caderno
 
@@ -308,6 +310,8 @@ Id desconhecido devolve 404. Valor inválido devolve 400. Em `site`, `*` signifi
 
 Só leitura: a única escrita põe ou tira uma pasta da lista do próprio app. `root` precisa ser uma pasta que o app conhece ou que foi escolhida; `path` é relativo a ela.
 
+Cada item de `roots` traz `unavailable`: `null`, ou `"link"` quando uma pasta escolhida virou link ou passou a ficar sob um. Esse item continua na lista com o caminho gravado (não o resolvido), `exists: false` e `removable: true`, para poder ser tirado, e segue recusado (403, `root_refused`) em `tree`, `read`, `diff` e nas outras rotas. `DELETE /api/files/roots?path=X` tira só a entrada `X` quando ela está exatamente na lista, e a pasta para onde o link aponta fica, se também foi escolhida. Sem essa correspondência exata, tira a escolhida que resolve para o mesmo lugar.
+
 | Método | Caminho | Para quê | Parâmetros ou corpo | Status relevantes |
 |--------|---------|----------|---------------------|-------------------|
 | GET | `/api/files/roots` | Pastas da tela Código: as conhecidas e as escolhidas | Query: `terminal` (opcional; acrescenta `context`, a raiz para a aba) | |
@@ -321,7 +325,7 @@ Só leitura: a única escrita põe ou tira uma pasta da lista do próprio app. `
 | GET | `/api/files/photo` | Arquivos da foto atual do disco, para a abertura rápida | Query: `root` | 400, 403 |
 | GET | `/api/files/git` | Estado do Git por arquivo (`M`, `U`, `D`), do índice comparado com o disco, com a branch. Guardado por raiz | Query: `root` | 400, 403 |
 
-`context`, em `GET /api/files/roots?terminal=<tid>`, é `{"root": <pasta>, "reason": null}` com a raiz aprovada mais específica que contém a pasta atual da aba. Fica `{"root": null, "reason": "choose"}` quando a aba não existe, quando a pasta dela não está dentro de uma raiz aprovada ou quando ela está numa worktree vinculada (pasta com arquivo `.git`) que não foi aprovada como raiz.
+`context`, em `GET /api/files/roots?terminal=<tid>`, é `{"root": <pasta>, "reason": null}` com a raiz aprovada mais específica que contém a pasta atual da aba. Fica `{"root": null, "reason": "choose"}` quando a aba não existe, quando a pasta dela não está dentro de uma raiz aprovada ou quando ela está numa worktree vinculada (arquivo `.git` com `gitdir` em `.../worktrees/<nome>`) que não foi aprovada como raiz. Um submódulo Git (arquivo `.git` com `gitdir` sob `.../modules/`) dentro de um projeto aprovado recebe a raiz aprovada mais específica. Um `.git` ilegível ou fora desses formatos conta como worktree.
 
 `client`, em `GET /api/files/changes`, identifica o observador: de 1 a 64 letras, dígitos, `_` ou `-`, senão 400. Cada observador guarda as próprias pastas abertas (`open`) e o próprio arquivo (`file`), para que duas telas observando a mesma raiz não apaguem a escolha uma da outra. Com `source=disk`, a resposta traz só o que o disco viu: `agent` vem `null` em cada evento e `attributed` vem vazio.
 
@@ -349,4 +353,4 @@ O handshake exige `Upgrade: websocket`, `Sec-WebSocket-Version: 13` e `Sec-WebSo
 | Cliente para servidor | Texto | `{"type": "input", "data": "..."}`: entrada do terminal como texto |
 | Cliente para servidor | Texto | `{"type": "resize", "rows": <n>, "cols": <n>}`: de 1 a 1000 linhas e colunas; outros valores são ignorados |
 
-Quadros de texto que não sejam um objeto JSON, ou com outro `type`, são ignorados. Uma mensagem tem limite de 16 MiB. Um cliente que fica mais de 4 MiB atrasado ao receber é desligado, para não segurar o terminal nem os outros clientes.
+Todo quadro do cliente precisa vir mascarado, como manda o protocolo: um quadro sem máscara fecha a conexão com o código 1002, e o conteúdo é descartado sem chegar ao terminal. Quadros de texto que não sejam um objeto JSON, ou com outro `type`, são ignorados. Uma mensagem tem limite de 16 MiB. Um cliente que fica mais de 4 MiB atrasado ao receber é desligado, para não segurar o terminal nem os outros clientes.

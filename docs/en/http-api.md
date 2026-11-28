@@ -58,7 +58,7 @@ Static files: any path outside `/api/` and `/ws/` serves the interface, `GET` on
 | 413 | Body above 1 MiB |
 | 415 | Write without `Content-Type: application/json` |
 | 421 | `Host` not allowed |
-| 500 | Internal error, or a system command failed |
+| 500 | Internal error, or a system command failed. An internal error answers only `internal error; the details are in the server log`, without the exception text, which goes to `logs/servidor.log` |
 | 502 | Lerd refused the operation |
 | 503 | The tab did not read the pasted text |
 
@@ -86,7 +86,7 @@ Static files: any path outside `/api/` and `/ws/` serves the interface, `GET` on
 | GET | `/api/guide` | Steps of the start guide | | |
 | PUT | `/api/guide` | Skip or restore the guide, or dismiss the Lerd step | `skipped`, `lerd_skipped` (bool) | 400 |
 | POST | `/api/guide/lerd/install` | Opens a visible terminal running the official Lerd installer | | 409 on Windows |
-| GET | `/api/update` | Version notice state. Queries GitHub if on and the last check is over a day old | | |
+| GET | `/api/update` | Version notice state. Queries GitHub if on and the last check is over a day old. The query does not hold up other calls: while it runs, another `GET` answers at once with the saved state, and a `PUT` made meanwhile is kept | | |
 | PUT | `/api/update` | Turn the notice on or off, or mark a version as seen | `enabled` (bool), `dismissed` (version) | 400 |
 | POST | `/api/update/check` | Check now | | 409 with `VULCAN_UPDATE_CHECK=0` |
 | GET | `/api/data/backup` | Backup folder, last backup, and whether a restore is prepared | | |
@@ -259,13 +259,15 @@ The key never leaves the server: responses show only a masked form. Nothing is s
 | PATCH | `/api/ai/config` | Choose the model | `model` | 400 |
 | PUT | `/api/ai/key` | Validate the key against Anthropic and save it | `key` | 400, 500 |
 | DELETE | `/api/ai/key` | Delete the key | | |
-| GET | `/api/ai/preview/session/<sid>` | Size and statistics of what would be sent for a session; sends nothing | | 404 |
+| GET | `/api/ai/preview/session/<sid>` | Size and statistics of what would be sent for a session, with `preview_id` and `sha256`; sends nothing | | 404 |
 | GET | `/api/ai/preview/general` | The same for the general documentation | | |
-| POST | `/api/ai/docs/session/<sid>` | Generate a session's documentation in the background | | 202, 404, 409 |
-| POST | `/api/ai/docs/general` | Generate the general documentation in the background | | 202, 409 |
+| POST | `/api/ai/docs/session/<sid>` | Generate a session's documentation in the background, with the exact text of the preview | `preview_id` (from this session's preview) | 202, 400, 404, 409 |
+| POST | `/api/ai/docs/general` | Generate the general documentation in the background, with the exact text of the preview | `preview_id` (from the general preview) | 202, 400, 409 |
 | GET | `/api/ai/jobs` | Generation jobs and how many are running | | |
 
 The 409 responses mean there is no key configured, a generation for the same item is already running, or (general documentation) there are no terminal sessions yet.
+
+The preview keeps on the server the exact text that would be sent and returns `preview_id` (32 hex characters) and `sha256`, the SHA-256 of the system text, a null byte and the user text. Sending requires that `preview_id` in the body and sends that text, without recomputing it. Without a `preview_id`, with an id for another target, or with a preview older than 30 minutes, the answer is 400 (`preview missing or expired: open the preview again before sending`) and nothing leaves the machine. Each preview is good for one send: it is used up when the generation starts. A 409 does not use it up.
 
 ### Notebook
 
@@ -308,6 +310,8 @@ Unknown ids return 404. Invalid values return 400. In `site`, `*` means all site
 
 Read only: the one write adds or removes a folder from the app's own list. `root` must be a folder the app knows or that was chosen; `path` is relative to it.
 
+Each item in `roots` carries `unavailable`: `null`, or `"link"` when a chosen folder became a link or now sits under one. That item stays on the list with the saved path (not the resolved one), `exists: false` and `removable: true`, so it can be removed, and it is still refused (403, `root_refused`) by `tree`, `read`, `diff` and the other routes. `DELETE /api/files/roots?path=X` removes only the entry `X` when it is exactly on the list, and the folder the link points to stays, if it was also chosen. Without that exact match, it removes the chosen folder that resolves to the same place.
+
 | Method | Path | Purpose | Parameters or body | Notable status |
 |--------|------|---------|--------------------|----------------|
 | GET | `/api/files/roots` | Folders of the Code screen: known ones and chosen ones | Query: `terminal` (optional; adds `context`, the root for the tab) | |
@@ -321,7 +325,7 @@ Read only: the one write adds or removes a folder from the app's own list. `root
 | GET | `/api/files/photo` | Files in the current photo of the disk, for the quick open | Query: `root` | 400, 403 |
 | GET | `/api/files/git` | Git state per file (`M`, `U`, `D`), from the index compared with the disk, with the branch. Cached per root | Query: `root` | 400, 403 |
 
-`context`, in `GET /api/files/roots?terminal=<tid>`, is `{"root": <folder>, "reason": null}` with the most specific approved root that holds the tab's current folder. It is `{"root": null, "reason": "choose"}` when the tab does not exist, when its folder is not inside an approved root, or when it is in a linked worktree (a folder with a `.git` file) that was not approved as a root.
+`context`, in `GET /api/files/roots?terminal=<tid>`, is `{"root": <folder>, "reason": null}` with the most specific approved root that holds the tab's current folder. It is `{"root": null, "reason": "choose"}` when the tab does not exist, when its folder is not inside an approved root, or when it is in a linked worktree (a `.git` file whose `gitdir` ends in `.../worktrees/<name>`) that was not approved as a root. A Git submodule (a `.git` file whose `gitdir` is under `.../modules/`) inside an approved project gets the most specific approved root. An unreadable `.git` file, or one in neither format, counts as a worktree.
 
 `client`, in `GET /api/files/changes`, identifies the observer: 1 to 64 letters, digits, `_` or `-`, otherwise 400. Each observer keeps its own open folders (`open`) and its own file (`file`), so two screens watching the same root do not erase each other's choice. With `source=disk`, the response carries only what the disk saw: `agent` is `null` on every event and `attributed` is empty.
 
@@ -349,4 +353,4 @@ The handshake needs `Upgrade: websocket`, `Sec-WebSocket-Version: 13` and `Sec-W
 | Client to server | Text | `{"type": "input", "data": "..."}`: terminal input as text |
 | Client to server | Text | `{"type": "resize", "rows": <n>, "cols": <n>}`: 1 to 1000 rows and columns; other values are ignored |
 
-Text frames that are not a JSON object, or that have another `type`, are ignored. A message is limited to 16 MiB. A client that falls more than 4 MiB behind in receiving is disconnected, so it cannot hold up the terminal or the other clients.
+Every client frame must be masked, as the protocol requires: an unmasked frame closes the connection with code 1002, and its content is dropped without reaching the terminal. Text frames that are not a JSON object, or that have another `type`, are ignored. A message is limited to 16 MiB. A client that falls more than 4 MiB behind in receiving is disconnected, so it cannot hold up the terminal or the other clients.

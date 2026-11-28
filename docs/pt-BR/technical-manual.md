@@ -134,7 +134,7 @@ Nos dois últimos modos o token nunca vai para uma linha de comando. Uma página
 | `core/pty_windows.py` | Terminal do Windows: `WinPty` sobre ConPTY por `ctypes`, sem dependência. Abre, lê, escreve, redimensiona e fecha, encerrando toda a árvore de processos. |
 | `core/win32.py` | Chamadas do Windows por `ctypes`: Lixeira, Gerenciador de Credenciais, tabela de processos. |
 | `core/store.py` | JSON atômico (`write_json_atomic`, `read_json`), `Store` com envelope `{schema_version, data}`, permissões privadas (`secure_data_dir`, `make_private`), migração única do protótipo antigo. |
-| `core/runner.py` | Único módulo que usa `subprocess`: `Runner.run`, `run_shell`, `stream`, `open_pipe`, `spawn_pty`, `terminate_pty`, `terminate_many` e o duplo de teste `FakeRunner`. Texto em `input=` vai pelo stdin, nunca pela linha de comando. |
+| `core/runner.py` | Único módulo que usa `subprocess`: `Runner.run`, `run_shell`, `stream`, `open_pipe`, `spawn_pty`, `terminate_pty`, `terminate_many` e o duplo de teste `FakeRunner`. Texto em `input=` vai pelo stdin, nunca pela linha de comando. `child_env` tira `VULCAN_TOKEN` e `VULCAN_WATCH_PARENT` do ambiente de `run`, `stream` e `open_pipe`, herdado ou explícito. |
 | `core/trash.py` | `move_to_trash`: Finder no macOS, `gio trash` no Linux, e `<dados>/lixeira/` com data no nome se nenhum funcionar. |
 | `core/debounce.py` | `Debouncer` com relógio injetável. |
 | `core/textutil.py` | Normalização para busca (sem acento, sem caixa) e `headline`, o título curto de um pedido colado. |
@@ -255,7 +255,7 @@ Task {id, site|null, title, status: todo|doing|done, priority: 1..3, tags[], due
 | `server/code_roots.py` | Pastas que a tela Código pode abrir: as conhecidas e até 50 escolhidas, com as recusas. |
 | `server/files_agents.py` | Quem escreveu um arquivo na tela Código: uma sessão de agente que registrou a mesma edição em até 60 s. |
 | `server/sidebar_prefs.py` | O que as Configurações podem esconder da barra lateral, e a barra recolhida num trilho (`sidebar_collapsed`). |
-| `server/update_api.py` | `/api/update*`: aviso de versão nova, no máximo uma consulta por dia. |
+| `server/update_api.py` | `/api/update*`: aviso de versão nova, no máximo uma consulta por dia. A consulta à rede roda fora do lock, e só uma automática por vez. |
 | `server/fs_api.py` | Conferência de pasta e pastas recentes para o diálogo "abrir terminal em". |
 | `server/autostart.py` | `EnvAutostart`: inicia o Lerd ou o Valet junto com o app, em segundo plano, se estiver parado. |
 | `server/ai_api.py` | Chave, validação na Anthropic, escolha do modelo. |
@@ -292,14 +292,14 @@ Task {id, site|null, title, status: todo|doing|done, priority: 1..3, tags[], due
 | Escrita | `POST`, `PUT` e `PATCH` em `/api/` precisam de `Content-Type: application/json`, senão 415. |
 | Corpo | `Content-Length` é validado (400 se inválido), limite de 1 MB (413), e precisa ser um objeto JSON. Corpo que a rota não leu é descartado antes da resposta, para não corromper a próxima requisição da mesma conexão. |
 | Estáticos | Servidos de uma cópia de `web/` feita quando o servidor sobe, buscada por chave, então travessia de caminho não tem o que alcançar. Arquivos e pastas começados por `.` ficam de fora. Só `GET`, senão 405. Estáticos não pedem token, porque a página não tem segredo: o token chega a ela pela casca. |
-| Cabeçalhos | `X-Content-Type-Options: nosniff` em tudo, e `Cache-Control: no-store` na API. O HTML recebe esta CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'none'`. |
+| Cabeçalhos | `X-Content-Type-Options: nosniff` em tudo, e `Cache-Control: no-store` na API. O HTML recebe esta CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'`. |
 | Erros | JSON `{"error": "..."}`, com mensagens em português. `HttpError` pode levar campos a mais, como `needs_terminal` ou `needs_confirmation`. |
 
 Ler a interface uma vez também faz com que reinstalar o app com ele aberto não misture interface nova com servidor antigo. `GET /api/app/build` compara o SHA-256 da cópia carregada com os arquivos no disco, e a interface oferece reabrir quando diferem.
 
 Despacho: `LocalServer.route(method, pattern)` compila uma expressão regular ancorada, e os grupos nomeados viram `req.params`. O handler devolve dados para JSON, uma tupla `(status, dados)` ou um `RawResponse` (usado pelo CSV de uso), ou levanta `HttpError`. Caminho que casa com o método errado recebe 405, e caminho desconhecido recebe 404.
 
-`server/websocket.py` implementa o handshake, os quadros e a fragmentação, com limite de 16 MB por mensagem, e responde a ping. A única rota WebSocket é `/ws/terminals/<id>`, descrita na próxima seção.
+`server/websocket.py` implementa o handshake, os quadros e a fragmentação, com limite de 16 MB por mensagem, e responde a ping. No lado do servidor, quadro do cliente sem máscara fecha a conexão com 1002. A única rota WebSocket é `/ws/terminals/<id>`, descrita na próxima seção.
 
 ## 7. Terminais e sessões PTY, memória de sessão
 
@@ -564,10 +564,10 @@ Roda **só por clique**, e o fluxo sempre mostra um diálogo antes. O app não t
 |-------|--------|
 | Chave | `PUT /api/ai/key` confere o formato (`sk-ant-...`), valida listando os modelos na API e só então guarda. A API devolve só a forma mascarada |
 | Guarda | `core/keychain.py`: Keychain do macOS, serviço `com.byvulcan.celox.anthropic`, gravado com `security -i` e o comando pelo stdin, nunca por argv. No Linux, Secret Service por `secret-tool`, valor pelo stdin. `VULCAN_KEYSTORE=memory` guarda em memória, para testes e capturas |
-| Prévia | `GET /api/ai/preview/session/<id>` ou `/general` devolve tamanho, segredos mascarados, se houve corte e o modelo. Nada sai da máquina ainda |
+| Prévia | `GET /api/ai/preview/session/<id>` ou `/general` devolve tamanho, segredos mascarados, se houve corte e o modelo, mais `preview_id` e `sha256`. O servidor guarda o texto exato da prévia por 30 minutos (no máximo 16). Nada sai da máquina ainda |
 | Montagem | `core/doc_prompts.py`. Sessão: os últimos 60 mil caracteres da transcrição e os últimos 300 comandos. Geral: orçamento de 120 mil caracteres, usando a documentação de cada sessão quando existe, da mais nova para trás; as demais ficam com uma linha cada. O texto instrui o modelo a se basear só no material dado |
-| Máscara | `core/redact.py` roda **antes** do corte, porque um segredo cortado ao meio perderia o prefixo que a máscara reconhece, e de novo no texto final. Cobre formatos de chave de API, JWT, `Bearer`, senhas em URLs, pares `CHAVE=valor` sensíveis, `--password` e `mysql -p` |
-| Chamada | `POST /api/ai/docs/...` devolve 202 e roda em `server/ai_jobs.py`, uma tarefa por alvo, com 409 para duplicata. `core/ai.py` chama `POST /v1/messages` da API da Anthropic com `anthropic-version: 2023-06-01`, modelo padrão `claude-sonnet-5-5`, só com a biblioteca padrão. Tenta de novo uma vez em 429 e 5xx, tira a chave dos textos de erro, e trata `stop_reason: refusal` como erro, para texto parcial nunca virar documento |
+| Máscara | `core/redact.py` roda **antes** do corte, porque um segredo cortado ao meio perderia o prefixo que a máscara reconhece, e de novo no texto final. Cobre formatos de chave de API, JWT, `Bearer`, senhas em URLs, pares `CHAVE=valor` sensíveis, `--password`, `mysql -p` e a senha passada a `sudo -S` (ou `--stdin`) por `echo` ou `printf` |
+| Chamada | `POST /api/ai/docs/...` exige o `preview_id` da prévia do mesmo alvo, senão 400, e envia o texto guardado, sem recalcular; a prévia vale um envio. Devolve 202 e roda em `server/ai_jobs.py`, uma tarefa por alvo, com 409 para duplicata. `core/ai.py` chama `POST /v1/messages` da API da Anthropic com `anthropic-version: 2023-06-01`, modelo padrão `claude-sonnet-5-5`, só com a biblioteca padrão. Tenta de novo uma vez em 429 e 5xx, tira a chave dos textos de erro, e trata `stop_reason: refusal` como erro, para texto parcial nunca virar documento |
 | Saída | `<memória>.doc.md` ao lado da memória e `<dados>/DOCUMENTACAO.md`, com cabeçalho dizendo que foi gerado por IA, o modelo e a data. Resposta cortada por `max_tokens` ganha um aviso. O `INDICE.md` aponta para os documentos |
 
 `VULCAN_ANTHROPIC_BASE_URL` troca a base, para proxy ou servidor de teste. Precisa ser `https`, e `http` só é aceito para `127.0.0.1`, `localhost` e `::1`, para a chave nunca sair em claro da máquina. O transporte é injetável em `AnthropicClient`, então os testes nunca chegam à rede.
