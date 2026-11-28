@@ -93,6 +93,14 @@ class QuietThreadingServer(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 64  # the interface opens many requests at once when a screen mounts
 
+    def server_bind(self) -> None:
+        """Binds without HTTPServer's socket.getfqdn(): a reverse DNS lookup that took ~35 s on the hosted macOS runner
+        and only fills server_name, which nothing here uses."""
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name, self.server_port = str(host), port
+
     def handle_error(self, request, client_address) -> None:
         import sys
         exc = sys.exc_info()[1]

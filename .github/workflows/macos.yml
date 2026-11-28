@@ -23,8 +23,6 @@ jobs:
         id: py
         with:
           python-version: "3.12"
-      - name: Embedded server startup time per Python (diagnostics)
-        run: bash scripts/ci_tempo_servidor.sh "${{ steps.py.outputs.python-path }}" /opt/homebrew/bin/python3 /usr/bin/python3
       - name: All sensors
         env:
           PYTHON: ${{ steps.py.outputs.python-path }}
