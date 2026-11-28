@@ -27,6 +27,10 @@ class LogDaRotaTest(ServerTestCase):
     def test_excecao_mascarada_e_sem_token(self):
         status, data, _ = self.request("GET", "/api/teste/explode")
         self.assertEqual(status, 500)
+        # N13: the answer is generic; the exception text stays in the log
+        self.assertEqual(data["error"], "erro interno; o detalhe ficou no log do servidor")
+        self.assertNotIn("hunter2segredo", json.dumps(data))
+        self.assertNotIn("RuntimeError", json.dumps(data))
         path, _err = server_log.log_paths(self.tmp / "dados")
         for handler in server_log.logger().handlers:
             handler.flush()

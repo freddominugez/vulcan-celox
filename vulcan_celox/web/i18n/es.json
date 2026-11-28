@@ -1376,7 +1376,7 @@
 "envie secured, php ou node": "envía secured, php o node",
 "envie values com ao menos uma das seis chaves": "envía values con al menos una de las seis claves",
 "erro inesperado ({kind})": "error inesperado ({kind})",
-"erro interno: {exc}": "error interno: {exc}",
+"erro interno; o detalhe ficou no log do servidor": "error interno; el detalle quedó en el registro del servidor",
 "erro: {val}": "error: {val}",
 "escolha uma pasta fora da pasta de dados do app": "elige una carpeta fuera de la carpeta de datos de la aplicación",
 "esperado 'chave: valor', encontrado {text}": "se esperaba 'clave: valor', se ha encontrado {text}",

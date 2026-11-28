@@ -253,9 +253,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(err.status, {**err.extra, "error": i18n.tr(err.message)})
         except (BrokenPipeError, ConnectionResetError):
             pass
-        except Exception as exc:  # noqa: BLE001
-            logger().exception("%s %s", method, urlsplit(self.path).path)
-            self._send_json(500, {"error": i18n.tr("erro interno: {exc}", exc=exc)})
+        except Exception:  # noqa: BLE001
+            logger().exception("%s %s", method, urlsplit(self.path).path)  # the detail goes to the log only
+            self._send_json(500, {"error": i18n.tr("erro interno; o detalhe ficou no log do servidor")})
 
     def _api(self, method: str, path: str, query) -> None:
         allowed = False
