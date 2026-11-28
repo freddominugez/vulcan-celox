@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import shutil
+import signal
 import sys
 import threading
 import time
@@ -112,6 +113,41 @@ def write_launcher(data_dir, port: int, token: str, route: str = "#/overview"):
     return path
 
 
+def remove_launcher(data_dir) -> None:
+    """On exit the launcher goes away: the token it carries is no longer valid and must not stay on disk (or in backups)."""
+    from pathlib import Path
+    try:
+        (Path(data_dir) / LAUNCHER_NAME).unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass  # best effort: the next start rewrites it with a new token
+
+
+def install_term_handler():
+    """SIGTERM (kill, end of the desktop session, systemd) becomes an interrupt, so main() runs app.shutdown():
+    memories saved, sessions closed with closed_at and "servidor encerrando" in the log. Returns the previous handler
+    (to restore) or None when it could not be installed."""
+    if not hasattr(signal, "SIGTERM"):
+        return None
+
+    def on_term(_signum, _frame):
+        raise KeyboardInterrupt
+
+    try:
+        return signal.signal(signal.SIGTERM, on_term)
+    except (ValueError, OSError):  # not on the main thread
+        return None
+
+
+def restore_term_handler(previous) -> None:
+    if previous is not None:
+        try:
+            signal.signal(signal.SIGTERM, previous)
+        except (ValueError, OSError):
+            pass
+
+
 def app_window_argv(browser: str, launcher, profile) -> list:
     """Chromium in app mode opened through the launcher: no argument carries the token."""
     return [browser, f"--app={launcher.as_uri()}", f"--user-data-dir={profile}",
@@ -175,7 +211,7 @@ def run_gtk(app, token: str, version: str) -> int:
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("WebKit2", version)
-    from gi.repository import Gdk, Gtk, WebKit2
+    from gi.repository import Gdk, GLib, Gtk, WebKit2
 
     port = app.server.port
     bootstrap = bootstrap_script(token, port)
@@ -275,6 +311,15 @@ def run_gtk(app, token: str, version: str) -> int:
             run_js(view, "window.dispatchEvent(new CustomEvent('vulcan-folder-picked', "
                          f"{{detail: {{id: {json.dumps(str(body.get('id', '')))}, path: {json.dumps(path)}}}}}))")
 
+    def quit_on_signal(*_args) -> bool:
+        Gtk.main_quit()  # main() then runs app.shutdown()
+        return False  # GLib.SOURCE_REMOVE
+
+    # Gtk.main() runs in C and a Python handler would only run when control returns to Python: GLib takes the signal
+    add_signal = getattr(GLib, "unix_signal_add", None) or getattr(GLib, "unix_signal_add_full", None)
+    if add_signal is not None and hasattr(signal, "SIGTERM"):
+        add_signal(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_on_signal)
+
     make_window("#/overview", APP_NAME, "main")
     Gtk.main()
     return 0
@@ -301,9 +346,11 @@ def main(argv=None) -> int:
     log = server_log.setup(paths.data_dir(), [token])
     app = VulcanApp(token=token).start()
     log.info("servidor %s no ar na porta %s", __version__, app.server.port)
+    previous_term = None
     try:
         if args.check:
             return check(app, token)
+        previous_term = install_term_handler()
         app.autostart.begin()
         env = dict(os.environ)
         if args.mode:
@@ -317,9 +364,14 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         return 0
     finally:
+        if previous_term is not None:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a SIGTERM now does not cut the shutdown short
         log.info("servidor encerrando")
         app.shutdown()
+        if not args.check:
+            remove_launcher(app.data_dir)  # carries the token of this run
         server_log.close()
+        restore_term_handler(previous_term)
 
 
 if __name__ == "__main__":
