@@ -9,7 +9,7 @@ import { LivePoll } from "./code/explorer-live.mjs";
 import { FileTree, loadWunderbaum } from "./code/explorer-tree.mjs";
 import { codeHash } from "./code/explorer-open.mjs";
 import { bindResize, MIN_WIDTH } from "./code/explorer-layout.mjs";
-import { openQuickOpen } from "./code/explorer-quick.mjs";
+import { explorerKey, openQuickOpen } from "./code/explorer-quick.mjs";
 import { ExplorerSearch } from "./code/explorer-search.mjs";
 import { ExplorerTabs } from "./code/explorer-tabs.mjs";
 import { addFolderForm, missingHtml, noRootsHtml, pickFolder, refusedHtml, rootOptions, setWindowTitle, statusHtml, unavailableHtml } from "./code/explorer-roots.mjs";
@@ -373,18 +373,7 @@ export class CodeExplorerView {
   }
 
   key(event) {
-    if (!this.root.isConnected) return;
-    const quick = event.key.toLowerCase() === "p" && (isMac ? event.metaKey && !event.shiftKey : event.ctrlKey && event.shiftKey);
-    if (quick) {
-      event.preventDefault();
-      event.stopImmediatePropagation();  // outside the Mac this same shortcut opens Prompts on the other screens
-      this.quickOpen();
-      return;
-    }
-    const mod = isMac ? event.metaKey : event.ctrlKey;
-    if (!mod || event.key.toLowerCase() !== "f" || !this.viewer.editor || !this.root.isConnected || this.viewer.hasFocus()) return;
-    event.preventDefault();
-    this.viewer.search();
+    explorerKey(this, event);
   }
 
   /** Same screen, other folder or file: no remount. */

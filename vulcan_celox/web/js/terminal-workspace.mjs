@@ -15,7 +15,7 @@ import { ProjectTools } from "./terminal-commands.mjs";
 import { editTerminalIdentity } from "./terminal-identity.mjs";
 import { onTabKey, renameTabOnDblClick, renderTabs } from "./terminal-tabs.mjs";
 import { destroyChild, renderContent } from "./terminal-content.mjs";
-import { sessionTools } from "./terminal-code.mjs";
+import { sessionTools } from "./session-code-mode.mjs";
 
 const MODES = ["terminal", "tasks", "notes", "tags", "harness", "logs", "debug"];
 
