@@ -329,6 +329,8 @@ Cada item de `roots` traz `unavailable`: `null`, ou `"link"` quando uma pasta es
 
 `client`, em `GET /api/files/changes`, identifica o observador: de 1 a 64 letras, dígitos, `_` ou `-`, senão 400. Cada observador guarda as próprias pastas abertas (`open`) e o próprio arquivo (`file`), para que duas telas observando a mesma raiz não apaguem a escolha uma da outra. Com `source=disk`, a resposta traz só o que o disco viu: `agent` vem `null` em cada evento e `attributed` vem vazio.
 
+A resposta de `GET /api/files/changes` traz também `unreadable`, a lista ordenada (até 50) dos caminhos relativos de pastas que existem mas não puderam ser lidas na última varredura (`""` é a própria raiz), e `unreadable_count`, o total. Uma pasta sem permissão de leitura não gera evento `deleted`: o observador mantém a última foto dela e informa o estado.
+
 `GET /api/files/diff` responde `reason: "previous_unavailable"` quando não há versão anterior para comparar: o repositório ainda não tem commit (`available: false`), ou o conteúdo do commit não está neste clone local, como num clone parcial (`available: true`, `status: "unknown"`, `old` vazio e `complete: false`). Quando há commit, `base` traz o hash dele; as recusas, como `binary` ou `outside`, vêm sem `base`.
 
 ## Identidade das abas e vínculo dos post-its

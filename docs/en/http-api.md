@@ -329,6 +329,8 @@ Each item in `roots` carries `unavailable`: `null`, or `"link"` when a chosen fo
 
 `client`, in `GET /api/files/changes`, identifies the observer: 1 to 64 letters, digits, `_` or `-`, otherwise 400. Each observer keeps its own open folders (`open`) and its own file (`file`), so two screens watching the same root do not erase each other's choice. With `source=disk`, the response carries only what the disk saw: `agent` is `null` on every event and `attributed` is empty.
 
+The `GET /api/files/changes` response also carries `unreadable`, the sorted list (up to 50) of relative paths of folders that exist but could not be read in the last sweep (`""` is the root itself), and `unreadable_count`, the total. A folder without read permission does not produce a `deleted` event: the observer keeps its last photo and reports the state.
+
 `GET /api/files/diff` answers `reason: "previous_unavailable"` when there is no previous version to compare against: the repository has no commit yet (`available: false`), or the commit's content is not in this local clone, as in a partial clone (`available: true`, `status: "unknown"`, empty `old` and `complete: false`). When there is a commit, `base` carries its hash; refusals such as `binary` or `outside` come without `base`.
 
 ## Terminal tab identity and sticky note links
