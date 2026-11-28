@@ -162,7 +162,12 @@ export const terminals = {
 
   focusPopout(id) {
     if (native({ type: "focusPopout", id })) return;
-    this.popoutWindows.get(id)?.focus();
+    const popup = this.popoutWindows.get(id);
+    if (popup && !popup.closed) {
+      popup.focus();
+      // same origin: the detached window exposes its terminal's focus, as the macOS shell calls it
+      try { popup.vulcanFocusTerminal?.(); } catch { /* the window is closing */ }
+    }
     toast(t("Se a janela não vier para frente, selecione a janela destacada."), { timeout: 5000 });
   },
 };
