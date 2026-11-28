@@ -6,7 +6,7 @@ import { esc, icon } from "./dom.mjs";
 import { t } from "./i18n.mjs";
 import { pickHint } from "./session-code-layout.mjs";
 import { terminals } from "./terminal-pool.mjs";
-import { Marks } from "./views/code/code-live.mjs";
+import { Marks, unreadableNotice } from "./views/code/code-live.mjs";
 import { ExplorerFollow } from "./views/code/explorer-follow.mjs";
 import { LivePoll } from "./views/code/explorer-live.mjs";
 import { addFolderForm, pickFolder } from "./views/code/explorer-roots.mjs";
@@ -290,9 +290,12 @@ export class TerminalCode {
     this.started ??= new Date();
     const notices = [];
     if (data.partial) notices.push(t("Pasta grande: só o que está aberto é observado"));
+    const unreadable = unreadableNotice(data, t);
+    if (unreadable) notices.push(unreadable.text);
     if (data.interval > 3) notices.push(t("A atualização pode levar {n} s.", { n: Math.ceil(data.interval) }));
     if (reset) notices.push(t("A observação foi retomada com uma nova referência."));
     this.error.textContent = notices.join(" · ");
+    this.error.title = unreadable ? unreadable.title : "";
     for (const event of data.events) {
       this.marks.apply(event);
       this.tree.applyEvent(event);
