@@ -12,7 +12,7 @@ import { bindResize, MIN_WIDTH } from "./code/explorer-layout.mjs";
 import { openQuickOpen } from "./code/explorer-quick.mjs";
 import { ExplorerSearch } from "./code/explorer-search.mjs";
 import { ExplorerTabs } from "./code/explorer-tabs.mjs";
-import { addFolderForm, missingHtml, noRootsHtml, pickFolder, refusedHtml, rootOptions, setWindowTitle, statusHtml } from "./code/explorer-roots.mjs";
+import { addFolderForm, missingHtml, noRootsHtml, pickFolder, refusedHtml, rootOptions, setWindowTitle, statusHtml, unavailableHtml } from "./code/explorer-roots.mjs";
 import { ExplorerViewer, query } from "./code/explorer-viewer.mjs";
 
 const QUICK_KEY = isMac ? "⌘P" : "Ctrl+⇧+P";
@@ -137,6 +137,12 @@ export class CodeExplorerView {
     this.current = root;
     this.viewer.reset(root);
     this.marks.clear();
+    const known = this.roots.find((r) => r.path === root);
+    if (known && known.unavailable) {
+      this.showNotice(unavailableHtml(root, known.removable));
+      this.renderRoots();
+      return;
+    }
     this.showLoading();
     let listing;
     try {
