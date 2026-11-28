@@ -15,5 +15,17 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      # One Python for the whole job, the same as the other jobs. Left to the image, validate.sh tested the python.org
+      # framework Python (the only one with Tk) while the native app started its embedded server on Homebrew's python3,
+      # which the suite never ran on; PR #16 failed there ("O servidor local não iniciou (/opt/homebrew/bin/python3)").
+      # /usr/bin/python3 (3.9) is still tested by validate.sh on its own.
+      - uses: actions/setup-python@v7
+        id: py
+        with:
+          python-version: "3.12"
       - name: All sensors
+        env:
+          PYTHON: ${{ steps.py.outputs.python-path }}
+          VULCAN_PYTHON: ${{ steps.py.outputs.python-path }}
+          VULCAN_PYTHON_ONLY: "1"
         run: bash scripts/validate.sh
