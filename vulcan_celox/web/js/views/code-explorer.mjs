@@ -3,7 +3,7 @@
 import { ApiError, del, get, isMac, post } from "../api.mjs";
 import { icon, reportError } from "../dom.mjs";
 import { t } from "../i18n.mjs";
-import { Marks } from "./code/code-live.mjs";
+import { Marks, unreadableNotice } from "./code/code-live.mjs";
 import { ExplorerFollow } from "./code/explorer-follow.mjs";
 import { LivePoll } from "./code/explorer-live.mjs";
 import { FileTree, loadWunderbaum } from "./code/explorer-tree.mjs";
@@ -244,7 +244,9 @@ export class CodeExplorerView {
     if (attributed) this.renderStatus();
     this.partial = data.partial;
     this.watching = data.watching;
-    if (data.events.length || this.partial !== this.shownPartial) this.renderStatus();
+    this.unreadable = unreadableNotice(data, t);
+    const unreadableKey = this.unreadable ? `${this.unreadable.text}\n${this.unreadable.title}` : "";
+    if (data.events.length || this.partial !== this.shownPartial || unreadableKey !== (this.shownUnreadable || "")) this.renderStatus();
     if (openChanged || this.viewer.stale) await this.viewer.refresh({ reveal: this.follow.following });
   }
 
@@ -323,8 +325,9 @@ export class CodeExplorerView {
 
   renderStatus() {
     const entry = this.roots.find((r) => r.path === this.current);
-    this.status.innerHTML = statusHtml(entry ? entry.short : this.current || "", this.current || "", this.partial, this.lastEvent);
+    this.status.innerHTML = statusHtml(entry ? entry.short : this.current || "", this.current || "", this.partial, this.lastEvent, this.unreadable);
     this.shownPartial = this.partial;
+    this.shownUnreadable = this.unreadable ? `${this.unreadable.text}\n${this.unreadable.title}` : "";
   }
 
   // ── events ──────────────────────────────────────────────────────────

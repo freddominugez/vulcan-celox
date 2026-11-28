@@ -51,12 +51,14 @@ export function refusedHtml(root, err, data) {
   return `<div class="code-empty ce-first"><h3>${title}</h3><p class="mono ce-path">${esc(root)}</p><p>${esc(err.message)}</p>${addFolderForm()}</div>`;
 }
 
-/** Bottom bar: the folder, whether it is being watched in full, and the last change with who made it. */
-export function statusHtml(short, full, partial, last) {
+/** Bottom bar: the folder, whether it is being watched in full (or has folders it cannot read), and the last change
+ * with who made it. `unreadable` is unreadableNotice() from code-live.mjs: folder names are data, always through esc. */
+export function statusHtml(short, full, partial, last, unreadable = null) {
   const who = last && (last.agent
     ? `<span class="ce-who ce-who-${esc(last.agent.agent)}"></span>${esc(agentName(last.agent.agent))}` : t("Mudança no disco"));
   return `<span class="mono" title="${esc(full)}">${esc(short)}</span>
     ${partial ? `<span class="ce-status-warn" title="${t("Mudança em pasta recolhida não aparece enquanto a pasta for tão grande.")}">${icon("alert")}${t("Pasta grande: só o que está aberto é observado")}</span>` : ""}
+    ${unreadable ? `<span class="ce-status-warn ce-status-unreadable" title="${esc(unreadable.title)}">${icon("alert")}${esc(unreadable.text)}</span>` : ""}
     <span class="spacer"></span>
     ${last ? `<span class="ce-status-who">${who}</span><span class="mono ce-status-file" title="${esc(last.rel)}">${esc(last.rel)}</span>` : ""}`;
 }
