@@ -105,6 +105,33 @@ class WebSocketIntegrationTest(ServerTestCase):
         self.assertEqual(self.request("DELETE", f"/api/terminals/{info['id']}")[0], 200)
         self.assertEqual(self.request("DELETE", f"/api/terminals/{info['id']}")[0], 404)
 
+    def test_quadro_sem_mascara_fecha_com_1002_e_nao_chega_ao_terminal(self):
+        """N13: a client frame without a mask is a protocol error (RFC 6455 5.1); its content is discarded."""
+        info = self.request("POST", "/api/terminals", body={"cwd": str(self.tmp)})[1]
+        client = RawClient(self.app.server.port, f"/ws/terminals/{info['id']}?token={self.token}")
+        self.assertEqual(client.status, 101)
+        marker = self.tmp / "nao-devia-existir"
+        command = (f"New-Item '{marker}'\r" if WINDOWS else f"touch '{marker}'\n").encode()
+        client.sock.sendall(encode_frame(command, OP_BINARY, mask=False))
+        client.sock.settimeout(10)
+        code = None
+        while True:
+            fin, opcode, data = read_frame(client.stream)
+            if opcode == OP_CLOSE:
+                code = int.from_bytes(data[:2], "big")
+                break
+        self.assertEqual(code, 1002)
+        client.sock.close()
+        time.sleep(0.5)
+        self.assertFalse(marker.exists())
+
+    def test_quadro_sem_mascara_recusado_so_quando_exigido(self):
+        from vulcan_celox.server.websocket import UnmaskedFrame
+        frame = encode_frame(b"x", OP_BINARY, mask=False)
+        self.assertEqual(read_frame(io.BytesIO(frame))[2], b"x")
+        with self.assertRaises(UnmaskedFrame):
+            read_frame(io.BytesIO(frame), require_mask=True)
+
     def test_ws_sem_token_e_origem_estranha(self):
         info = self.request("POST", "/api/terminals", body={"cwd": str(self.tmp)})[1]
         sem_token = RawClient(self.app.server.port, f"/ws/terminals/{info['id']}")

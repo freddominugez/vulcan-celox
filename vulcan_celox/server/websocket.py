@@ -18,6 +18,10 @@ class WebSocketError(Exception):
     pass
 
 
+class UnmaskedFrame(WebSocketError):
+    """RFC 6455 5.1: every frame from the client is masked; the server closes the connection otherwise (1002)."""
+
+
 def accept_key(key: str) -> str:
     return base64.b64encode(hashlib.sha1((key + GUID).encode("ascii")).digest()).decode("ascii")
 
@@ -51,10 +55,12 @@ def _read_exact(stream: BinaryIO, n: int) -> bytes:
     return data
 
 
-def read_frame(stream: BinaryIO) -> Tuple[bool, int, bytes]:
+def read_frame(stream: BinaryIO, require_mask: bool = False) -> Tuple[bool, int, bytes]:
     b1, b2 = _read_exact(stream, 2)
     fin, opcode = bool(b1 & 0x80), b1 & 0x0F
     masked, length = bool(b2 & 0x80), b2 & 0x7F
+    if require_mask and not masked:
+        raise UnmaskedFrame("quadro sem máscara")
     if length == 126:
         length = struct.unpack("!H", _read_exact(stream, 2))[0]
     elif length == 127:
@@ -112,7 +118,10 @@ class WebSocket:
         message_op: Optional[int] = None
         while True:
             try:
-                fin, opcode, payload = read_frame(self.rfile)
+                fin, opcode, payload = read_frame(self.rfile, require_mask=self.client_masks)
+            except UnmaskedFrame:
+                self.close(struct.pack("!H", 1002))  # protocol error: nothing of the frame is used
+                return None
             except (EOFError, OSError):
                 self.closed = True
                 return None
