@@ -4,6 +4,7 @@ import { openDraftShelf } from "./codex-shelf.mjs";
 import { get, post } from "./api.mjs";
 import { esc, icon } from "./dom.mjs";
 import { t } from "./i18n.mjs";
+import { pickHint } from "./session-code-layout.mjs";
 import { terminals } from "./terminal-pool.mjs";
 import { Marks } from "./views/code/code-live.mjs";
 import { ExplorerFollow } from "./views/code/explorer-follow.mjs";
@@ -100,6 +101,8 @@ export class TerminalCode {
   reset() {
     this.ticket += 1;
     this.manual = 0;
+    this.picking = false;
+    this.hintOpen = null;
     this.root = null;
     this.started = null;
     this.lost = false;
@@ -164,6 +167,16 @@ export class TerminalCode {
     this.column.classList.toggle("is-drawer", !beside);
     this.column.hidden = !this.expanded || large || !this.id || (!reading && !beside);
     this.button("files").setAttribute("aria-expanded", String(!this.column.hidden));
+    this.showPickHint();
+  }
+
+  /** Until a file opens, the empty viewer says where to choose one: the tree when it shows, else the Files button. */
+  showPickHint() {
+    if (!this.picking || this.viewer.path) return;
+    const open = !this.column.hidden;
+    if (this.hintOpen === open) return;
+    this.hintOpen = open;
+    this.viewer.message(...pickHint(open));
   }
 
   setColumn(open, focus = false) {
@@ -239,7 +252,8 @@ export class TerminalCode {
       this.tree = tree;
       await tree.show(listing);
       if (!this.inContext(ticket, root)) return;
-      this.viewer.message(t("Escolha um arquivo"), t("Clique num arquivo da árvore, ou use as setas e Enter."));
+      this.picking = true;
+      this.showPickHint();
       this.button("follow").hidden = false;
       this.poll = new LivePoll(root, () => ({ file: this.viewer.path, open: [...tree.expanded] }),
         (data) => this.inContext(ticket, root) && this.changes(data), {
@@ -343,6 +357,7 @@ export class TerminalCode {
     if (name === "codex") this.toggleComposer();
     if (name === "files") this.setColumn(this.column.hidden, true);
     if (name === "close") this.setColumn(false, true);
+    if (name === "open-files") this.setColumn(true, true);
     if (name === "expand") this.setExpanded(!this.center.classList.contains("is-expanded"));
     if (name === "folder") this.showFolder(this.form.parentElement.hidden);
     if (name === "follow") this.follow.toggle();
