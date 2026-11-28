@@ -31,8 +31,10 @@ CONTENT_TYPES = {
 from vulcan_celox.core import i18n
 from vulcan_celox.core.server_log import logger
 
+# the interface has no <base>, no plugins (object/embed) and no form that really submits: every form is handled in JS
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-       "connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'none'")
+       "connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'none'; "
+       "base-uri 'none'; form-action 'none'; object-src 'none'")
 
 
 class HttpError(Exception):
