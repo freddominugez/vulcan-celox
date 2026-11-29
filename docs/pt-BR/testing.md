@@ -7,7 +7,7 @@
 | Passo | Confere |
 |-------|---------|
 | `compileall` | Sintaxe do Python |
-| Comparação do manual | `docs/pt-BR/user-guide.md` igual ao que o `scripts/manual_md.py` gera |
+| Comparação do manual | `docs/pt-BR/user-guide.md`, `docs/en/user-guide.md` e `docs/es/user-guide.md` iguais ao que o `scripts/manual_md.py` gera |
 | `unittest` | Suíte inteira, no Python atual e no Python 3.9 do sistema |
 | `--selftest` | Reserva em tkinter, também com Lerd falso e painel fora do ar |
 | Build do bundle | `swiftc`, `plutil`, o ícone |

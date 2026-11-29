@@ -61,6 +61,8 @@ step "manual em Markdown igual à Ajuda"
 cmp -s "$TMP_ROOT/MANUAL.md" docs/pt-BR/user-guide.md || { echo "docs/pt-BR/user-guide.md desatualizado: rode python3 scripts/manual_md.py"; exit 1; }
 "$PY" scripts/manual_md.py "$TMP_ROOT/user-guide.md" --en > /dev/null
 cmp -s "$TMP_ROOT/user-guide.md" docs/en/user-guide.md || { echo "docs/en/user-guide.md desatualizado: rode python3 scripts/manual_md.py"; exit 1; }
+"$PY" scripts/manual_md.py "$TMP_ROOT/user-guide.es.md" --es > /dev/null
+cmp -s "$TMP_ROOT/user-guide.es.md" docs/es/user-guide.md || { echo "docs/es/user-guide.md desatualizado: rode python3 scripts/manual_md.py"; exit 1; }
 
 step "unittest"
 "$PY" -m unittest discover -s tests -t .

@@ -7,7 +7,7 @@
 | Step | Checks |
 |------|--------|
 | `compileall` | Python syntax |
-| Manual comparison | `docs/pt-BR/user-guide.md` equals what `scripts/manual_md.py` generates |
+| Manual comparison | `docs/pt-BR/user-guide.md`, `docs/en/user-guide.md` and `docs/es/user-guide.md` equal what `scripts/manual_md.py` generates |
 | `unittest` | Full suite, on the current Python and on the system's Python 3.9 |
 | `--selftest` | tkinter fallback, also with a fake Lerd and the panel down |
 | Bundle build | `swiftc`, `plutil`, the icon |
