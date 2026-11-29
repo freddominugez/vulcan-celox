@@ -10,7 +10,7 @@ import { startTheme } from "./theme.mjs";
 import { clearTab, dismissSession, latestAttention, startAttention } from "./attention-state.mjs";
 import { isMac, isNative } from "./api.mjs";
 import { app } from "./app-state.mjs";
-import { showSessionMode } from "./terminal-code.mjs";
+import { showSessionMode } from "./session-code-mode.mjs";
 import { stepTerminalTurn } from "./terminal-watch.mjs";
 import { loadNodeProjects, navigate, refreshState, reportDragRegions, route, runCommand, service, toggleAutostart } from "./app.mjs";
 import { CurrentSession } from "./current-session.mjs";

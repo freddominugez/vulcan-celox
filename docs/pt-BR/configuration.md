@@ -11,7 +11,7 @@ Do código-fonte, com `python3 -m vulcan_celox <opção>`.
 | `--doctor` | JSON com backend, ambiente, sites, agentes, preços e uso em 30 dias |
 | `--reindexar-agentes` | Reconstrói o índice das sessões de agentes |
 | `--podar-agentes [DIAS]` | Apaga eventos de sessões paradas há mais de DIAS (padrão 180). Nunca é automático. Os resumos ficam |
-| `--instalar-hook` | Acrescenta o hook de pareamento ao `~/.claude/settings.json`, com backup |
+| `--instalar-hook` | Acrescenta ao `~/.claude/settings.json`, com backup, o hook de pareamento (`SessionStart`) e o de atenção (`Notification` e `Stop`) |
 | `--tk` | Interface tkinter antiga (reserva) |
 | `--selftest` | Teste rápido da interface tkinter |
 | `--version` | Versão |
@@ -39,7 +39,9 @@ Lançador do Linux: `vulcan-celox --check`, `vulcan-celox --instalar-dependencia
 | `<dados>/.app.lock` | Marca a pasta como em uso, para a restauração esperar a instância anterior sair. Não entra no backup |
 | `<dados>/.restauros/` | Dados guardados por uma restauração, uma pasta por data. Não entram no backup |
 | `<dados>/logs/` | `servidor.log` (log do servidor, 1 MB e 3 arquivos) e `servidor-erro.log` (saída de erro do processo, truncada na partida acima de 1 MB). Mascarados, 0600, fora do backup |
-| `<dados>/pairings/` | Gravado pelo hook opcional |
+| `<dados>/hooks/` | Scripts dos hooks opcionais, gravados por `--instalar-hook` |
+| `<dados>/pairings/` | Gravado pelo hook opcional de pareamento |
+| `<dados>/attention/` | Gravado pelo hook opcional de atenção: só o tipo do aviso e a hora |
 | `<dados>/TAREFAS.md`, `INDICE.md` | Índices gerados |
 | `<projeto>/.vulcan/prompts/` | Prompts do projeto, criados só com confirmação |
 | `<projeto>/TAREFAS.md` | Opt-in, escrito só dentro de um bloco marcado |
@@ -56,12 +58,14 @@ Arquivo que não é JSON válido, ou banco corrompido, vira `*.corrupt-<data>` e
 | `VULCAN_AUTOSTART=0` | Não inicia o Lerd junto com o app |
 | `VULCAN_UPDATE_CHECK=0` | Nunca consulta versão nova (testes e capturas) |
 | `VULCAN_AGENTS=0` | Não liga o índice de agentes |
-| `VULCAN_LERD_BIN`, `VULCAN_VALET_BIN`, `VULCAN_ZSTD_BIN` | Caminho de cada ferramenta |
+| `VULCAN_LERD_BIN`, `VULCAN_VALET_BIN`, `VULCAN_ZSTD_BIN`, `VULCAN_GH_BIN` | Caminho de cada ferramenta. `VULCAN_GH_BIN` vazio desliga o estado do PR |
 | `VULCAN_LERD_API`, `VULCAN_LERD_DATA`, `VULCAN_VALET_HOME` | Endereço da API do Lerd, dados do Lerd, pasta do Valet |
 | `VULCAN_ANTHROPIC_BASE_URL` | Base da API da Anthropic (proxy ou servidor de teste) |
 | `VULCAN_KEYSTORE=memory` | Guarda a chave na memória (testes e capturas) |
 | `VULCAN_EDITOR` | Editor aberto pelo app |
+| `VULCAN_LANGUAGE` | Idioma da interface, do servidor e da casca do macOS: `en`, `pt` ou `es` (também `en-US`, `pt-BR`, `es-ES`). Vence o idioma escolhido em Configurações. Um valor desconhecido usa o inglês |
 | `VULCAN_PYTHON`, `VULCAN_PYTHON_ONLY=1` | Python usado pela casca do macOS; `ONLY` ignora os outros candidatos |
+| `VULCAN_SERVER_WAIT` | Segundos que a casca do macOS espera o servidor anunciar a porta (padrão 45, de 5 a 300) |
 | `VULCAN_INSPECT=1` | Liga o inspetor web (só desenvolvimento) |
 | `VULCAN_LINUX_MODE` | Força o modo de janela no Linux |
 | `VULCAN_INSTALL_DEST`, `VULCAN_DESKTOP`, `VULCAN_UNIVERSAL=1` | Destino da instalação, pasta da Mesa, build universal |

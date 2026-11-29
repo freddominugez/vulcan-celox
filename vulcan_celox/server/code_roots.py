@@ -24,6 +24,30 @@ REFUSALS = {
 }
 
 
+def _linked_worktree(marker: Path) -> bool:
+    """Whether a .git file belongs to a linked worktree (gitdir: .../worktrees/<name>).
+
+    A submodule's .git file points to .../modules/<name> instead,
+    where <name> may hold slashes. Anything unreadable or
+    unexpected counts as a worktree, the stricter answer."""
+    try:
+        with open(marker, "rb") as handle:
+            text = handle.read(4096).decode("utf-8", "replace")
+    except OSError:
+        return True
+    first = text.splitlines()[0].strip() if text.strip() else ""
+    if not first.startswith("gitdir:"):
+        return True
+    gitdir = Path(first[len("gitdir:"):].strip())
+    if not gitdir.parts:
+        return True
+    if not gitdir.is_absolute():
+        gitdir = marker.parent / gitdir
+    parts = Path(os.path.normpath(str(gitdir))).parts
+    # A submodule keeps its repository under .../modules/<name>, and the name may hold slashes.
+    return len(parts) < 2 or parts[-2] == "worktrees" or "modules" not in parts[:-1]
+
+
 class CodeRoots:
     def __init__(self, app):
         self.app = app
@@ -94,7 +118,10 @@ class CodeRoots:
         return out
 
     def listing(self) -> Dict[str, Any]:
-        """Each folder once, with the strongest origin. A known folder that no longer exists does not appear; a chosen one does, so it can be removed."""
+        """Each folder once, with the strongest origin. A known folder that no longer exists does not appear; a chosen one does, so it can be removed.
+
+        A chosen folder that became a link (or now sits under one) never opens, but stays on the
+        list as unavailable so it can be removed and does not silently hold one of the slots."""
         seen: Dict[str, Dict[str, Any]] = {}
         chosen = set(self.chosen())
         for path, source in self._sources():
@@ -102,13 +129,18 @@ class CodeRoots:
                 real = str(Path(path).resolve())
             except (OSError, RuntimeError, ValueError):
                 continue
-            if source in {"chosen", "session"} and real != path:
+            if source == "chosen" and real != path:
+                if path not in seen:
+                    seen[path] = {"path": path, "name": os.path.basename(path) or path, "short": short(path, self.app.env),
+                                  "source": source, "exists": False, "removable": True, "unavailable": "link"}
+                continue
+            if source == "session" and real != path:
                 continue
             exists = os.path.isdir(real)
             if real in seen or self.refusal(real) or (not exists and source != "chosen"):
                 continue
             seen[real] = {"path": real, "name": os.path.basename(real) or real, "short": short(real, self.app.env),
-                          "source": source, "exists": exists, "removable": real in chosen}
+                          "source": source, "exists": exists, "removable": real in chosen, "unavailable": None}
         order = {"chosen": 0, "site": 1, "node": 2, "session": 3}
         roots = sorted(seen.values(), key=lambda r: (order[r["source"]], r["name"].casefold(), r["path"]))
         return {"roots": roots, "max_chosen": MAX_CHOSEN}
@@ -142,8 +174,10 @@ class CodeRoots:
                 git_mode = (folder / ".git").lstat().st_mode
             except OSError:
                 continue
-            if stat.S_ISREG(git_mode):
+            if stat.S_ISREG(git_mode) and _linked_worktree(folder / ".git"):
                 return {"root": str(folder), "reason": None} if folder in matches else blank
+            if stat.S_ISREG(git_mode):
+                continue  # a submodule: the enclosing approved root still applies
             if stat.S_ISDIR(git_mode):
                 break
         return {"root": str(best), "reason": None}
@@ -171,6 +205,10 @@ class CodeRoots:
             raise HttpError(400, "path deve ser o caminho de uma pasta", {"reason": "invalid"})
         real = os.path.realpath(raw)
         with self.write_lock:
-            left = [p for p in self.chosen() if p != raw and os.path.realpath(p) != real]
+            chosen = self.chosen()
+            if raw in chosen:  # exact entry, e.g. one that became a link: leave the folder it points to alone
+                left = [p for p in chosen if p != raw]
+            else:
+                left = [p for p in chosen if os.path.realpath(p) != real]
             self.app.store.save(STORE, left)
         return self.listing()

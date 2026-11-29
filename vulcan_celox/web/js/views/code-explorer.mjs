@@ -3,16 +3,16 @@
 import { ApiError, del, get, isMac, post } from "../api.mjs";
 import { icon, reportError } from "../dom.mjs";
 import { t } from "../i18n.mjs";
-import { Marks } from "./code/code-live.mjs";
+import { Marks, unreadableNotice } from "./code/code-live.mjs";
 import { ExplorerFollow } from "./code/explorer-follow.mjs";
 import { LivePoll } from "./code/explorer-live.mjs";
 import { FileTree, loadWunderbaum } from "./code/explorer-tree.mjs";
 import { codeHash } from "./code/explorer-open.mjs";
 import { bindResize, MIN_WIDTH } from "./code/explorer-layout.mjs";
-import { openQuickOpen } from "./code/explorer-quick.mjs";
+import { explorerKey, openQuickOpen } from "./code/explorer-quick.mjs";
 import { ExplorerSearch } from "./code/explorer-search.mjs";
 import { ExplorerTabs } from "./code/explorer-tabs.mjs";
-import { addFolderForm, missingHtml, noRootsHtml, pickFolder, refusedHtml, rootOptions, setWindowTitle, statusHtml } from "./code/explorer-roots.mjs";
+import { addFolderForm, missingHtml, noRootsHtml, pickFolder, refusedHtml, rootOptions, setWindowTitle, statusHtml, unavailableHtml } from "./code/explorer-roots.mjs";
 import { ExplorerViewer, query } from "./code/explorer-viewer.mjs";
 
 const QUICK_KEY = isMac ? "⌘P" : "Ctrl+⇧+P";
@@ -137,6 +137,12 @@ export class CodeExplorerView {
     this.current = root;
     this.viewer.reset(root);
     this.marks.clear();
+    const known = this.roots.find((r) => r.path === root);
+    if (known && known.unavailable) {
+      this.showNotice(unavailableHtml(root, known.removable));
+      this.renderRoots();
+      return;
+    }
     this.showLoading();
     let listing;
     try {
@@ -244,7 +250,9 @@ export class CodeExplorerView {
     if (attributed) this.renderStatus();
     this.partial = data.partial;
     this.watching = data.watching;
-    if (data.events.length || this.partial !== this.shownPartial) this.renderStatus();
+    this.unreadable = unreadableNotice(data, t);
+    const unreadableKey = this.unreadable ? `${this.unreadable.text}\n${this.unreadable.title}` : "";
+    if (data.events.length || this.partial !== this.shownPartial || unreadableKey !== (this.shownUnreadable || "")) this.renderStatus();
     if (openChanged || this.viewer.stale) await this.viewer.refresh({ reveal: this.follow.following });
   }
 
@@ -323,8 +331,9 @@ export class CodeExplorerView {
 
   renderStatus() {
     const entry = this.roots.find((r) => r.path === this.current);
-    this.status.innerHTML = statusHtml(entry ? entry.short : this.current || "", this.current || "", this.partial, this.lastEvent);
+    this.status.innerHTML = statusHtml(entry ? entry.short : this.current || "", this.current || "", this.partial, this.lastEvent, this.unreadable);
     this.shownPartial = this.partial;
+    this.shownUnreadable = this.unreadable ? `${this.unreadable.text}\n${this.unreadable.title}` : "";
   }
 
   // ── events ──────────────────────────────────────────────────────────
@@ -364,18 +373,7 @@ export class CodeExplorerView {
   }
 
   key(event) {
-    if (!this.root.isConnected) return;
-    const quick = event.key.toLowerCase() === "p" && (isMac ? event.metaKey && !event.shiftKey : event.ctrlKey && event.shiftKey);
-    if (quick) {
-      event.preventDefault();
-      event.stopImmediatePropagation();  // outside the Mac this same shortcut opens Prompts on the other screens
-      this.quickOpen();
-      return;
-    }
-    const mod = isMac ? event.metaKey : event.ctrlKey;
-    if (!mod || event.key.toLowerCase() !== "f" || !this.viewer.editor || !this.root.isConnected || this.viewer.hasFocus()) return;
-    event.preventDefault();
-    this.viewer.search();
+    explorerKey(this, event);
   }
 
   /** Same screen, other folder or file: no remount. */

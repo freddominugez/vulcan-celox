@@ -1,6 +1,6 @@
 // Quick open of the Code screen: the list comes from the disk photo the server already has. Names are data: always through esc.
 
-import { get } from "../../api.mjs";
+import { get, isMac } from "../../api.mjs";
 import { esc } from "../../dom.mjs";
 import { t } from "../../i18n.mjs";
 
@@ -108,4 +108,20 @@ export async function openQuickOpen(root, pick) {
   } catch (_) {
     list.innerHTML = `<p class="ce-quick-note">${t("Não foi possível listar os arquivos.")}</p>`;
   }
+}
+
+/** Code screen shortcuts: quick open (⌘P, or Ctrl+⇧+P outside the Mac) and search in the open file (⌘F / Ctrl+F). */
+export function explorerKey(view, event) {
+  if (!view.root.isConnected) return;
+  const quick = event.key.toLowerCase() === "p" && (isMac ? event.metaKey && !event.shiftKey : event.ctrlKey && event.shiftKey);
+  if (quick) {
+    event.preventDefault();
+    event.stopImmediatePropagation();  // outside the Mac this same shortcut opens Prompts on the other screens
+    view.quickOpen();
+    return;
+  }
+  const mod = isMac ? event.metaKey : event.ctrlKey;
+  if (!mod || event.key.toLowerCase() !== "f" || !view.viewer.editor || !view.root.isConnected || view.viewer.hasFocus()) return;
+  event.preventDefault();
+  view.viewer.search();
 }

@@ -11,6 +11,10 @@ O Vulcan Celox liga cada aba de terminal à sessão do Claude Code iniciada nela
 
 O arquivo do hook vence o pareamento por pasta e horário.
 
+## Hook de atenção
+
+O mesmo comando instala um segundo script, `vulcan-atencao.py`, nos hooks `Notification` e `Stop` do Claude Code. Ele avisa na hora o que o JSONL só mostra depois: `Stop` vira "sua vez", e `Notification` vira "esperando permissão" quando o aviso fala de permissão, senão "sua vez". O script grava só o tipo do aviso e a hora em `<dados>/attention/<session_id>.json`. Não guarda o texto do aviso, não usa a rede e nunca falha. Sem ele, o estado de atenção vem da leitura do arquivo da sessão.
+
 ## Instalar
 
 ```bash
@@ -22,10 +26,10 @@ cd ~ && PYTHONPATH="$HOME/Applications/Vulcan Celox.app/Contents/Resources" pyth
 
 O comando:
 
-1. grava o script em `<dados>/hooks/vulcan-pareamento.py`;
+1. grava os scripts `<dados>/hooks/vulcan-pareamento.py` e `<dados>/hooks/vulcan-atencao.py`;
 2. se o `~/.claude/settings.json` existir, copia-o para `~/.claude/settings.json.vulcan-backup-<data>`, onde `<data>` é o horário em segundos desde 1970;
-3. acrescenta a entrada abaixo em `hooks.SessionStart`, sem mexer em mais nada (rodar de novo não duplica);
-4. imprime um JSON com `script`, `settings`, `backup` e `already_installed`.
+3. acrescenta a entrada abaixo em `hooks.SessionStart` e uma entrada do `vulcan-atencao.py` em `hooks.Notification` e em `hooks.Stop`, sem mexer em mais nada (rodar de novo não duplica);
+4. imprime um JSON com `script`, `settings`, `backup` e `already_installed`, que só é `true` quando as três entradas já existiam.
 
 ```json
 { "hooks": [ { "type": "command", "command": "'/Users/<você>/Library/Application Support/VulcanCelox/hooks/vulcan-pareamento.py'" } ] }
@@ -39,13 +43,13 @@ Esta é a única escrita do Vulcan Celox em `~/.claude`, e só acontece por este
 
 ## Conferir
 
-1. Em `~/.claude/settings.json`, a entrada de `hooks.SessionStart` com `vulcan-pareamento.py` está entre aspas simples.
+1. Em `~/.claude/settings.json`, a entrada de `hooks.SessionStart` com `vulcan-pareamento.py` está entre aspas simples, e `hooks.Notification` e `hooks.Stop` têm cada um uma entrada com `vulcan-atencao.py`.
 2. Abra uma aba no Vulcan Celox e rode `claude`. Em poucos segundos aparece `<dados>/pairings/<session_id>.json`, e a sessão mostra "pareada" na tela Agentes e na barra de prompts da aba.
 3. Fora do Vulcan, o hook não grava nada.
 
 ## Remover
 
-Apague a entrada com `vulcan-pareamento.py` de `hooks.SessionStart` no `~/.claude/settings.json` (ou restaure o backup). O pareamento volta a ser por pasta e horário.
+Apague a entrada com `vulcan-pareamento.py` de `hooks.SessionStart` e as entradas com `vulcan-atencao.py` de `hooks.Notification` e `hooks.Stop` no `~/.claude/settings.json` (ou restaure o backup). O pareamento volta a ser por pasta e horário, e a atenção volta a vir só da leitura do arquivo da sessão.
 
 ## Codex
 

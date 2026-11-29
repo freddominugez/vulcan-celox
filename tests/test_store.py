@@ -97,6 +97,20 @@ class MigracaoTest(TempDirTestCase):
         self.assertEqual(len(store.load("sites", {})), 2)
         self.assertEqual((legacy / "notes.json").read_text(encoding="utf-8"), original)
 
+    def test_sites_atual_que_nao_e_objeto_nao_derruba_e_fica_guardado(self):
+        legacy = self._legacy()
+        store = Store(self.tmp / "home")
+        store.root.mkdir(parents=True)
+        original = json.dumps({"schema_version": 1, "data": ["x"]})
+        store.path("sites").write_text(original, encoding="utf-8")
+        report = migrate_legacy(store, legacy)
+        self.assertEqual(report["sites"], 2)
+        self.assertEqual(store.load("sites", {}), {"loja": "/p/loja", "blog": "/p/blog"})
+        self.assertTrue(store.migration_done("valetgui"))
+        kept = sorted(store.root.glob("sites.json.invalid-*"))
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0].read_text(encoding="utf-8"), original)
+
     def test_sem_legado(self):
         store = Store(self.tmp / "home")
         r = migrate_legacy(store, Path(self.tmp / "inexistente"))

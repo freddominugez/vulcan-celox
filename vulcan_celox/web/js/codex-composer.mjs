@@ -4,6 +4,7 @@ import { clearTab } from "./attention-state.mjs";
 import { drafts, validateDraft } from "./codex-drafts.mjs";
 import { esc } from "./dom.mjs";
 import { t } from "./i18n.mjs";
+import { composerRows } from "./session-code-layout.mjs";
 import { terminals } from "./terminal-pool.mjs";
 
 const choices = () => terminals.live();
@@ -69,6 +70,10 @@ export class CodexComposer {
       if (action === "bring") this.bring();
     });
     this.unsubscribe = terminals.subscribe(() => this.paintTarget());
+    // a short window keeps the composer open with a smaller field, so the viewer below still has lines to read
+    this.fit = () => { this.area.rows = composerRows(window.innerHeight); };
+    window.addEventListener("resize", this.fit);
+    this.fit();
   }
 
   button(action) { return this.host.querySelector(`[data-codex="${action}"]`); }
@@ -254,6 +259,7 @@ export class CodexComposer {
   destroy() {
     this.turn += 1;
     this.unsubscribe();
+    window.removeEventListener("resize", this.fit);
     this.host.remove();
   }
 }

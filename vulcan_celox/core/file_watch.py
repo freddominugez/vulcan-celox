@@ -8,7 +8,7 @@ import os
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -22,6 +22,7 @@ MIN_INTERVAL = 1.0
 MAX_INTERVAL = 15.0
 MAX_EVENTS = 2000
 POLL_WAIT = 0.25
+MAX_UNREADABLE = 50
 Photo = Tuple[int, int, str, int, int, int]
 MAX_CLIENTS = 32
 
@@ -65,6 +66,7 @@ class _Sweep:
     ignored: Ignored
     seen: int = 0
     over: bool = False
+    unreadable: Set[str] = field(default_factory=set)
 
 
 class RootWatch:
@@ -86,6 +88,7 @@ class RootWatch:
         self.seq = first_seq
         self.partial = False
         self.missing = False
+        self.unreadable: Set[str] = set()  # folders of the last sweep that exist but refused to be read
         self.interval = low
         self.scan_seconds = 0.0
         self.clients: Dict[str, Tuple[Set[str], str, float]] = {}
@@ -124,8 +127,11 @@ class RootWatch:
         path = os.path.join(self.root, rel) if rel else self.root
         try:
             now = _read_folder(path, self.root)
+        except PermissionError:
+            sweep.unreadable.add(rel)  # not empty: unreadable. Keeps the last photo and says so to the screen
+            return []
         except OSError:
-            return []  # no permission now: keeps the last photo instead of inventing a deletion
+            return []  # keeps the last photo instead of inventing a deletion
         if now is None:
             self._forget(sweep, rel)
             return []
@@ -210,6 +216,7 @@ class RootWatch:
         self.scan_seconds = time.perf_counter() - started
         self.interval = next_interval(self.scan_seconds, self.low, self.high)
         with self.lock:
+            self.unreadable = set(sweep.unreadable)
             for event in sweep.events:
                 self.seq += 1
                 self.events.append({"seq": self.seq, **event})
@@ -252,9 +259,11 @@ class RootWatch:
         with self.lock:
             events = list(self.events)
             cursor, partial, missing = self.seq, self.partial, self.missing
+            unreadable = sorted(self.unreadable)
         if opened - previous[0] or open_file != previous[1]:
             self.wake.set()
         out: Dict[str, Any] = {"cursor": cursor, "events": [], "partial": partial, "reset": False, "missing": missing,
+                               "unreadable": unreadable[:MAX_UNREADABLE], "unreadable_count": len(unreadable),
                                "interval": self.interval, "watching": sum(1 for _ in list(self.dirs))}
         if since is None:
             return out

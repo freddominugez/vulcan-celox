@@ -1,11 +1,11 @@
 // Code workspace attached to a terminal. A context owns its tree, viewer and poll.
 import { CodexComposer } from "./codex-composer.mjs";
-import { openDraftShelf } from "./codex-shelf.mjs";
 import { get, post } from "./api.mjs";
 import { esc, icon } from "./dom.mjs";
 import { t } from "./i18n.mjs";
+import { pickHint } from "./session-code-layout.mjs";
 import { terminals } from "./terminal-pool.mjs";
-import { Marks } from "./views/code/code-live.mjs";
+import { Marks, unreadableNotice } from "./views/code/code-live.mjs";
 import { ExplorerFollow } from "./views/code/explorer-follow.mjs";
 import { LivePoll } from "./views/code/explorer-live.mjs";
 import { addFolderForm, pickFolder } from "./views/code/explorer-roots.mjs";
@@ -100,6 +100,8 @@ export class TerminalCode {
   reset() {
     this.ticket += 1;
     this.manual = 0;
+    this.picking = false;
+    this.hintOpen = null;
     this.root = null;
     this.started = null;
     this.lost = false;
@@ -164,6 +166,16 @@ export class TerminalCode {
     this.column.classList.toggle("is-drawer", !beside);
     this.column.hidden = !this.expanded || large || !this.id || (!reading && !beside);
     this.button("files").setAttribute("aria-expanded", String(!this.column.hidden));
+    this.showPickHint();
+  }
+
+  /** Until a file opens, the empty viewer says where to choose one: the tree when it shows, else the Files button. */
+  showPickHint() {
+    if (!this.picking || this.viewer.path) return;
+    const open = !this.column.hidden;
+    if (this.hintOpen === open) return;
+    this.hintOpen = open;
+    this.viewer.message(...pickHint(open));
   }
 
   setColumn(open, focus = false) {
@@ -239,7 +251,8 @@ export class TerminalCode {
       this.tree = tree;
       await tree.show(listing);
       if (!this.inContext(ticket, root)) return;
-      this.viewer.message(t("Escolha um arquivo"), t("Clique num arquivo da árvore, ou use as setas e Enter."));
+      this.picking = true;
+      this.showPickHint();
       this.button("follow").hidden = false;
       this.poll = new LivePoll(root, () => ({ file: this.viewer.path, open: [...tree.expanded] }),
         (data) => this.inContext(ticket, root) && this.changes(data), {
@@ -276,9 +289,12 @@ export class TerminalCode {
     this.started ??= new Date();
     const notices = [];
     if (data.partial) notices.push(t("Pasta grande: só o que está aberto é observado"));
+    const unreadable = unreadableNotice(data, t);
+    if (unreadable) notices.push(unreadable.text);
     if (data.interval > 3) notices.push(t("A atualização pode levar {n} s.", { n: Math.ceil(data.interval) }));
     if (reset) notices.push(t("A observação foi retomada com uma nova referência."));
     this.error.textContent = notices.join(" · ");
+    this.error.title = unreadable ? unreadable.title : "";
     for (const event of data.events) {
       this.marks.apply(event);
       this.tree.applyEvent(event);
@@ -343,6 +359,7 @@ export class TerminalCode {
     if (name === "codex") this.toggleComposer();
     if (name === "files") this.setColumn(this.column.hidden, true);
     if (name === "close") this.setColumn(false, true);
+    if (name === "open-files") this.setColumn(true, true);
     if (name === "expand") this.setExpanded(!this.center.classList.contains("is-expanded"));
     if (name === "folder") this.showFolder(this.form.parentElement.hidden);
     if (name === "follow") this.follow.toggle();
@@ -374,26 +391,4 @@ export class TerminalCode {
     this.center.remove();
     this.column.remove();
   }
-}
-
-export function showSessionMode(ws, code, { focus = true } = {}) {
-  if (!code) ws.code?.showTerminal();
-  if (code && ws.options.sessionCode && terminals.get(ws.activeId)?.alive) {
-    if (ws.code?.handoffId) {
-      const source = ws.code.id;
-      ws.code.handoffId = null;
-      if (terminals.get(source)) ws.select(source, { handoff: true });
-    }
-    ws.code ||= new TerminalCode(ws, ws.body.parentElement);
-    ws.code.showCode();
-  }
-  ws.renderTabs();
-  if (!focus) return;
-  if (code) ws.code?.button("files").focus();
-  else if (!terminals.popped.has(ws.activeId)) terminals.get(ws.activeId)?.focus();
-}
-
-export function sessionTools(ws, action, target) {
-  if (action === "session-code" || action === "session-pty") showSessionMode(ws, action === "session-code");
-  if (action === "window-drafts") openDraftShelf(ws.code?.composer, target);
 }

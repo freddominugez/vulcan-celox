@@ -41,6 +41,12 @@ final class BackendServer {
         return nil
     }
 
+        /// Seconds to wait for VULCAN_PORT: 45 by default, VULCAN_SERVER_WAIT (5 to 300) overrides it.
+    static func startWait() -> Double {
+        let raw = Double(ProcessInfo.processInfo.environment["VULCAN_SERVER_WAIT"] ?? "") ?? 45
+        return min(300, max(5, raw))
+    }
+
     func pythonPath() -> String {
         return BackendServer.usablePython() ?? "/usr/bin/python3"
     }
@@ -126,7 +132,8 @@ final class BackendServer {
         stopping = false
         try proc.run()
         process = proc
-        _ = found.wait(timeout: .now() + 20)
+        // a cold Python (first launch, hosted runner) can take longer than 20 s to announce the port
+        _ = found.wait(timeout: .now() + BackendServer.startWait())
         guard let value = parsed else {
             stopping = true
             proc.terminate()

@@ -1,7 +1,15 @@
 // Sensor of the Code screen in the real app: tree, each state of the viewer, keyboard and file name as text.
 // Reads window.__ROOT, defined by the caller. Starts as a pending error and leaves the list when it reaches the end.
+// The pending error says which step it stopped at and when the last one passed, so a rare stall can be triaged (N17).
 (function () {
-  var tag = 'tela Code incompleta'; window.__vtErrors.push(tag);
+  var tag = 'tela Code incompleta: antes do passo 1 (cadastrar a pasta e abrir a tela)'; window.__vtErrors.push(tag);
+  var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  function since() { return Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0); }
+  function pending(text) {
+    var k = window.__vtErrors.indexOf(tag);
+    if (k >= 0) window.__vtErrors[k] = text; else window.__vtErrors.push(text);
+    tag = text;
+  }
   var fail = function (m) { window.__vtErrors.push('tela Code: ' + m); };
   var ROOT = window.__ROOT;
   function row(name) {
@@ -46,9 +54,24 @@
       var main = document.querySelector('.ce-main').getBoundingClientRect(); if (main.right > window.innerWidth + 1) fail('visor cortado');
       window.__vtErrors.splice(window.__vtErrors.indexOf(tag), 1); return true; },
   ];
+  // what each step waits for, in the same order as `steps`
+  var waits = ['árvore com src, .env e link-fora', 'nome com HTML como texto, depois abrir .env',
+    'aviso de arquivo sensível', 'aviso de arquivo acima de 1 MB', 'aviso de arquivo binário', 'aviso de link',
+    'conteúdo com <script> como texto', 'README.md no visor', 'diff sem mudanças com volta ao arquivo',
+    'README.md de volta no visor', 'src expandida com mod1.js', 'abrir longo.txt', 'longo.txt no visor, depois seta para cima',
+    'Enter na árvore', 'Enter abriu outro arquivo', 'larguras da tela'];
+  if (waits.length !== steps.length) fail('rótulos dos passos desalinhados: ' + waits.length + ' para ' + steps.length);
+  function at(i, last) {
+    pending('tela Code incompleta: parou no passo ' + (i + 1) + ' de ' + steps.length + ' (' + (waits[i] || '?') + '); '
+      + (last === null ? 'tela aberta' : 'passo ' + i + ' concluído') + ' em ' + since() + ' ms');
+  }
   var i = 0;
   import('./js/api.mjs').then(function (m) { return m.post('/api/files/roots', { path: ROOT }); }).then(function () {
     location.hash = '#/codigo/' + encodeURIComponent(ROOT);
-    var t = setInterval(function () { if (i >= steps.length) return clearInterval(t); if (steps[i]()) i += 1; }, 120);
+    at(0, null);
+    var t = setInterval(function () {
+      if (i >= steps.length) return clearInterval(t);
+      if (steps[i]()) { i += 1; if (i < steps.length) at(i, i - 1); }
+    }, 120);
   }).catch(function (e) { fail(e.message || e); });
 })();

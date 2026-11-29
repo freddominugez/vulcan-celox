@@ -63,6 +63,29 @@ class CreateTest(BackupCase):
         names = self.names(create_backup(self.data, self.dest, "1")["path"])
         self.assertEqual(names, {"tasks.json", "sessoes/global/a.md", MANIFEST})
 
+    def test_fora_lancador_e_perfil_da_janela(self):
+        from vulcan_celox import desktop_linux
+        launcher = desktop_linux.write_launcher(self.data, 4242, "token-secreto")
+        (self.data / "janela" / "Default").mkdir(parents=True)
+        (self.data / "janela" / "Default" / "Cookies").write_text("x")
+        (self.data / "sessoes" / "janela").mkdir()  # only the shell's own names at the top level are left out
+        (self.data / "sessoes" / "janela" / "b.md").write_text("memória", encoding="utf-8")
+        names = self.names(create_backup(self.data, self.dest, "1")["path"])
+        self.assertNotIn(launcher.name, names)
+        self.assertFalse(any(n.startswith("janela/") for n in names), names)
+        self.assertEqual(names, {"tasks.json", "sessoes/global/a.md", "sessoes/janela/b.md", MANIFEST})
+
+    def test_backup_antigo_com_lancador_restaura_sem_por_de_volta(self):
+        old = self.zip_with({"tasks.json": '{"tarefa": 2}', "abrir-janela.html": "token=velho",
+                             "janela/Default/Cookies": "x"})
+        self.assertTrue(inspect_backup(old, self.data, "1")["ok"])
+        prepare_restore(old, self.data)
+        apply_pending_restore(self.data)
+        self.assertIn('"tarefa": 2', (self.data / "tasks.json").read_text(encoding="utf-8"))
+        self.assertFalse((self.data / "abrir-janela.html").exists())
+        self.assertFalse((self.data / "janela").exists())
+        self.assertFalse((self.data / PENDING_DIR).exists())
+
     def test_sqlite_em_uso_sai_consistente(self):
         db = sqlite3.connect(str(self.data / "agentes.db"))
         db.execute("PRAGMA journal_mode=WAL")

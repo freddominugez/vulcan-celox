@@ -34,9 +34,10 @@ def _count_list(archive: zipfile.ZipFile, name: str) -> Optional[int]:
         return 0
     if info.file_size > MAX_COUNTED_FILE:
         return None
+    data = archive.read(info)  # a damaged member raises here, and the whole zip is reported as damaged
     try:
-        doc = json.loads(archive.read(info))
-    except (ValueError, OSError, zipfile.BadZipFile, RuntimeError):
+        doc = json.loads(data)
+    except ValueError:
         return None
     records = doc.get("data") if isinstance(doc, dict) and "data" in doc else doc
     return len(records) if isinstance(records, list) else None
@@ -88,7 +89,7 @@ def inspect_backup(zip_path, data_dir, app_version: str) -> Dict[str, Any]:
             except BackupError as exc:
                 return error(str(exc))
             result["counts"] = _counts(archive)
-    except (zipfile.BadZipFile, EOFError, OSError, RuntimeError) as exc:
+    except Exception as exc:  # whatever a damaged zip raises (zlib.error, NotImplementedError, ...) is a refusal, not a 500
         return error(tr("o arquivo está danificado ou não é um backup ({reason})", reason=exc))
     if _version_tuple(result["version"]) > _version_tuple(app_version):
         warnings.append({"level": "warn", "text": tr("o backup veio da versão {version}, mais nova que a do app ({app})",

@@ -138,3 +138,16 @@ export class FollowPacer {
     this.pending = null;
   }
 }
+
+/** Folders the watch exists for but cannot read: not empty, unreadable, so changes inside them do not show.
+ * Returns { text, title } for the screen, or null. `t` is the translator (this module imports nothing). */
+export function unreadableNotice(data, t) {
+  const list = (data && Array.isArray(data.unreadable)) ? data.unreadable : [];
+  const count = Math.max(Number(data && data.unreadable_count) || 0, list.length);
+  if (!count) return null;
+  const text = list.includes("") ? t("Sem permissão para ler a pasta: as mudanças não aparecem")
+    : count === 1 ? t("Sem permissão para ler 1 pasta: as mudanças nela não aparecem")
+      : t("Sem permissão para ler {n} pastas: as mudanças nelas não aparecem", { n: count });
+  const names = list.map((rel) => rel || ".").join(", ") + (count > list.length ? ", …" : "");
+  return { text, title: t("Pastas sem permissão de leitura: {list}", { list: names }) };
+}

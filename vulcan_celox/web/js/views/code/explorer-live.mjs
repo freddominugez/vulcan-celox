@@ -2,6 +2,7 @@
 // more slowly, with no repeated message: the tree keeps showing what it knows.
 
 import { get } from "../../api.mjs";
+import { clientId } from "./client-id.mjs";
 import { query } from "./explorer-viewer.mjs";
 
 const FOREGROUND = 1000;
@@ -15,7 +16,7 @@ export class LivePoll {
     this.scope = scope;
     this.onData = onData;
     this.onError = onError;
-    this.client = globalThis.crypto.randomUUID();
+    this.client = clientId();
     this.source = source;
     this.cursor = null;
     this.failures = 0;

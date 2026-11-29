@@ -55,6 +55,10 @@ _RULES: List[Tuple[Pattern[str], Union[str, Callable]]] = [
     # curl -u nome:senha, sshpass -p senha
     (re.compile(r"(\bcurl\b[^\n]*?\s(?:-u\s*|--user[=\s]+)[^\s:]+:)(?!" + _DONE + r")(\S+)"), lambda m: m.group(1) + mask_mark()),
     (re.compile(r"(\bsshpass\b[^\n]*?\s-p\s*)(?!" + _DONE + r")(\S+)"), lambda m: m.group(1) + mask_mark()),
+    # echo senha | sudo -S, printf '%s\n' senha | sudo --stdin
+    (re.compile(r"(\b(?:echo(?:\s+-[neE]+)*|printf(?:\s+(?:'[^'\n]*'|\"[^\"\n]*\"))?)\s+)(?!" + _DONE + r")(?![\"]?\$)"
+                r"('[^'\n]*'|\"[^\"\n]*\"|[^\s|;&'\"]+)(?=\s*\|\s*sudo\b[^\n|;&]*\s(?:-[A-Za-z]*S[A-Za-z]*|--stdin)\b)"),
+     lambda m: m.group(1) + mask_mark()),
     # mysql -psenha
     (re.compile(r"(\bmysql(?:dump|admin)?\b[^\n]*?\s-p)(?!" + _DONE + r")([^\s\-]\S*)"), lambda m: m.group(1) + mask_mark()),
 ]

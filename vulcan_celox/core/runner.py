@@ -26,6 +26,16 @@ SHELL = default_shell()  # zsh on macOS; on Linux, $SHELL or whatever exists; on
 # no console window flashing for every command on Windows; elsewhere, its own session so the whole group can be ended
 SPAWN_KWARGS = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}
 KILL_GRACE_SECONDS = 3.0
+# the server's own variables: no child process inherits them (the PTY drops them in pty_session.shell_env)
+SERVER_ONLY_ENV = ("VULCAN_TOKEN", "VULCAN_WATCH_PARENT")
+
+
+def child_env(env: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+    """Environment for a child process: the given one (or this process's) without the server's token."""
+    result = dict(os.environ if env is None else env)
+    for key in SERVER_ONLY_ENV:
+        result.pop(key, None)
+    return result
 
 
 @dataclass
@@ -103,7 +113,7 @@ class Runner:
         """`input` goes through stdin (never the command line, which other processes can see)."""
         start = time.monotonic()
         try:
-            proc = subprocess.Popen(list(argv), cwd=cwd, env=dict(env) if env is not None else None,
+            proc = subprocess.Popen(list(argv), cwd=cwd, env=child_env(env),
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
                                     text=True, **SPAWN_KWARGS)
@@ -132,7 +142,7 @@ class Runner:
                 The callbacks run on the reader thread: the UI must forward them through a queue.
         """
         try:
-            proc = subprocess.Popen(list(argv), cwd=cwd, env=dict(env) if env is not None else None,
+            proc = subprocess.Popen(list(argv), cwd=cwd, env=child_env(env),
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, text=True, bufsize=1, **SPAWN_KWARGS)
         except (FileNotFoundError, PermissionError) as exc:
@@ -160,7 +170,8 @@ class Runner:
 
 def open_pipe(argv: Sequence[str]) -> subprocess.Popen:
     """Output of a command as a stream, without keeping it all in memory. Raises OSError if it does not run."""
-    return subprocess.Popen(list(argv), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **SPAWN_KWARGS)
+    return subprocess.Popen(list(argv), env=child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, **SPAWN_KWARGS)
 
 
 def close_pipe(proc: subprocess.Popen, grace: float = 5.0) -> Optional[int]:

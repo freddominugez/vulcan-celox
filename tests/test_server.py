@@ -32,6 +32,34 @@ class ServerSecurityTest(ServerTestCase):
         status, _, resp = self.request("GET", "/vendor/xterm.js", token=False)
         self.assertEqual((status, resp.getheader("Content-Type")), (200, "text/javascript; charset=utf-8"))
 
+    def test_csp_fecha_base_formularios_e_plugins(self):
+        """N13: base-uri, form-action and object-src are closed; the interface uses none of them."""
+        csp = self.request("GET", "/", token=False)[2].getheader("Content-Security-Policy")
+        directives = {d.split()[0]: d.split()[1:] for d in (p.strip() for p in csp.split(";")) if d}
+        for name in ("base-uri", "form-action", "object-src"):
+            self.assertEqual(directives.get(name), ["'none'"], name)
+
+    def test_nenhum_formulario_depende_do_envio_nativo(self):
+        """With form-action 'none' a native submit is blocked: every <form> of the interface must be handled in JS."""
+        import re
+        from pathlib import Path
+        web = Path(__file__).resolve().parent.parent / "vulcan_celox" / "web"
+        # files that only produce the markup of a form, and the files that handle its submit
+        handled_elsewhere = {"explorer-roots.mjs": ("views/code-explorer.mjs", "terminal-code.mjs")}
+        html = (web / "index.html").read_text(encoding="utf-8")
+        self.assertNotRegex(html, r"<(base|object|embed)\b")
+        for path in web.rglob("*.mjs"):
+            if "vendor" in path.parts:
+                continue
+            source = path.read_text(encoding="utf-8")
+            self.assertNotRegex(source, r"<(base|object|embed)[\s>]", path.name)
+            self.assertNotRegex(source, r"<form[^>]*\baction=", path.name)
+            if not re.search(r"<form\b", source):
+                continue
+            handlers = [web / "js" / rel for rel in handled_elsewhere.get(path.name, ())] or [path]
+            for handler in handlers:
+                self.assertIn("preventDefault", handler.read_text(encoding="utf-8"), f"{path.name} -> {handler.name}")
+
     def test_interface_lida_na_abertura(self):
         from vulcan_celox.server.local_http import LocalServer
         web = self.tmp / "web"

@@ -99,14 +99,14 @@ python3 -m vulcan_celox --serve   <--- JSON + WebSocket --->   web interface ins
 
 ### Windows and the native bridge
 
-Closing the last window does not quit: the app stays in the menu bar. `WebWindowController` keeps the window on the app's origin in `decidePolicyFor`. External `http` and `https` links open in the default browser, and everything else is cancelled. The bridge is the script handler `vulcan`, and it accepts messages only from the app's origin. Message types: `dragRegions`, `popout`, `focusPopout`, `setTitle`, `close`, `relaunch`, `pickFolder`, `copy`. Native menus call back into the page through `window.vulcanCommand(name)`. A detached terminal is another window on the route `#/popout/<id>`.
+Closing the last window does not quit: the app stays in the menu bar. `WebWindowController` keeps the window on the app's origin in `decidePolicyFor`. External `http` and `https` links open in the default browser, and everything else is cancelled. The bridge is the script handler `vulcan`, and it accepts messages only from the app's origin. Message types: `dragRegions`, `popout`, `focusPopout`, `setTitle`, `close`, `relaunch`, `openServerLog`, `restartServer`, `pickFolder`, `copy`, and those of `SystemNotice` (`notify.swift`): `notice`, `language`, `badge`. Native menus call back into the page through `window.vulcanCommand(name)`. A detached terminal is another window on the route `#/popout/<id>`.
 
 ### Shutdown
 
 | Trigger | What happens |
 |---------|--------------|
 | Quit the app | `applicationWillTerminate` calls `server.stop()`: `SIGTERM`, wait up to 6 seconds, then `SIGKILL`. The window never freezes for longer than that. |
-| `SIGTERM` or Ctrl-C in Python | `VulcanApp.shutdown()` in this order: flush the task index, `hub.finalize_all()` (writes every open memory), `terminals.close_all()`, `hub.stop()`, `server.shutdown()`, `agents.stop()`. The HTTP server stops before the agent database closes. |
+| `SIGTERM` or Ctrl-C in Python | `VulcanApp.shutdown()` in this order: `files.stop()` (stops the Code screen watching), flush the task index, `hub.finalize_all()` (writes every open memory), `terminals.close_all()`, `hub.stop()`, `server.shutdown()`, `agents.stop()` and, last, `data_lock.release()`, which frees the data folder's `.app.lock` mark. The HTTP server stops before the agent database closes. |
 | Shell dies abnormally | `_watch_parent` checks `getppid()` every second. When it changes, it runs `shutdown` on a thread with a 3 second limit, then calls `os._exit(0)`. No server or PTY is left orphaned. |
 
 ### Linux
@@ -134,7 +134,7 @@ In the last two modes the token never goes on a command line. A 0600 page, `<dat
 | `core/pty_windows.py` | Windows terminal: `WinPty` over ConPTY through `ctypes`, with no dependency. Open, read, write, resize and close, ending the whole process tree. |
 | `core/win32.py` | Windows calls through `ctypes`: Recycle Bin, Credential Manager, process table. |
 | `core/store.py` | Atomic JSON (`write_json_atomic`, `read_json`), `Store` with envelope `{schema_version, data}`, private permissions (`secure_data_dir`, `make_private`), one-time migration from the old prototype. |
-| `core/runner.py` | The only module that uses `subprocess`: `Runner.run`, `run_shell`, `stream`, `open_pipe`, `spawn_pty`, `terminate_pty`, `terminate_many`, and the test double `FakeRunner`. Text for `input=` goes by stdin, never on the command line. |
+| `core/runner.py` | The only module that uses `subprocess`: `Runner.run`, `run_shell`, `stream`, `open_pipe`, `spawn_pty`, `terminate_pty`, `terminate_many`, and the test double `FakeRunner`. Text for `input=` goes by stdin, never on the command line. `child_env` removes `VULCAN_TOKEN` and `VULCAN_WATCH_PARENT` from the environment of `run`, `stream` and `open_pipe`, inherited or explicit. |
 | `core/trash.py` | `move_to_trash`: Finder on macOS, `gio trash` on Linux, and `<data>/lixeira/` with a date in the name if neither works. |
 | `core/debounce.py` | `Debouncer` with an injectable clock. |
 | `core/textutil.py` | Search normalization (no accents, no case) and `headline`, the short title of a pasted request. |
@@ -255,7 +255,7 @@ Task {id, site|null, title, status: todo|doing|done, priority: 1..3, tags[], due
 | `server/code_roots.py` | Folders the Code screen may open: known ones and up to 50 chosen ones, with the refusals. |
 | `server/files_agents.py` | Who wrote a file on the Code screen: an agent session that recorded the same edit within 60 s. |
 | `server/sidebar_prefs.py` | What Settings can hide from the sidebar, and the sidebar collapsed to a rail (`sidebar_collapsed`). |
-| `server/update_api.py` | `/api/update*`: new version notice, at most one check a day. |
+| `server/update_api.py` | `/api/update*`: new version notice, at most one check a day. The network query runs outside the lock, and only one automatic query at a time. |
 | `server/fs_api.py` | Folder check and recent folders for the "open terminal in" dialog. |
 | `server/autostart.py` | `EnvAutostart`: starts Lerd or Valet with the app, in the background, if it is stopped. |
 | `server/ai_api.py` | Key, validation against Anthropic, choice of model. |
@@ -292,14 +292,14 @@ Task {id, site|null, title, status: todo|doing|done, priority: 1..3, tags[], due
 | Writes | `POST`, `PUT` and `PATCH` on `/api/` need `Content-Type: application/json`, otherwise 415. |
 | Body | `Content-Length` is validated (400 if invalid), 1 MB limit (413), and it must be a JSON object. A body that a route did not read is discarded before answering, so it cannot corrupt the next request on the same connection. |
 | Static files | Served from a copy of `web/` made when the server starts, looked up by key, so path traversal has nothing to reach. Files and folders starting with `.` are left out. Only `GET`, otherwise 405. Static files need no token, because the page has no secret: the token reaches it from the shell. |
-| Headers | `X-Content-Type-Options: nosniff` everywhere, and `Cache-Control: no-store` on the API. HTML gets this CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'none'`. |
+| Headers | `X-Content-Type-Options: nosniff` everywhere, and `Cache-Control: no-store` on the API. HTML gets this CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'`. |
 | Errors | JSON `{"error": "..."}` with messages in the interface language. `HttpError` can carry extra fields, such as `needs_terminal` or `needs_confirmation`. |
 
 Reading the interface once also means reinstalling the app while it is open does not mix a new interface with an old server. `GET /api/app/build` compares the SHA-256 of the loaded copy with the files on disk, and the interface offers to reopen when they differ.
 
 Dispatch: `LocalServer.route(method, pattern)` compiles an anchored regular expression, and named groups become `req.params`. A handler returns data for JSON, a `(status, data)` tuple or a `RawResponse` (used by the usage CSV), or raises `HttpError`. A path that matches with the wrong method gets 405, and an unknown path gets 404.
 
-`server/websocket.py` implements the handshake, frames and fragmentation with a 16 MB limit per message, and it answers ping. The only WebSocket route is `/ws/terminals/<id>`, described in the next section.
+`server/websocket.py` implements the handshake, frames and fragmentation with a 16 MB limit per message, and it answers ping. On the server side, an unmasked client frame closes the connection with 1002. The only WebSocket route is `/ws/terminals/<id>`, described in the next section.
 
 ## 7. Terminals and PTY sessions, session memory
 
@@ -564,10 +564,10 @@ It runs **only on click**, and the flow always shows a dialog first. The app hol
 |------|------|
 | Key | `PUT /api/ai/key` checks the format (`sk-ant-...`), validates by listing models on the API, then stores it. The API returns only a masked form |
 | Storage | `core/keychain.py`: macOS Keychain, service `com.byvulcan.celox.anthropic`, written with `security -i` and the command on stdin, never in argv. On Linux, Secret Service through `secret-tool`, value on stdin. `VULCAN_KEYSTORE=memory` keeps it in memory for tests and captures |
-| Preview | `GET /api/ai/preview/session/<id>` or `/general` returns size, masked secrets, whether it was cut, and the model. Nothing leaves the machine yet |
+| Preview | `GET /api/ai/preview/session/<id>` or `/general` returns size, masked secrets, whether it was cut, and the model, plus `preview_id` and `sha256`. The server keeps the exact text of the preview for 30 minutes (at most 16). Nothing leaves the machine yet |
 | Build | `core/doc_prompts.py`. Session: the last 60 thousand characters of the transcript and the last 300 commands. General: a budget of 120 thousand characters, using each session's documentation when it exists, from the newest back; the rest gets one line each. The text instructs the model to rely only on the material given |
-| Masking | `core/redact.py` runs **before** the cut, because a secret cut in half would lose the prefix the mask recognizes, and again on the final text. It covers API key formats, JWT, `Bearer`, passwords in URLs, sensitive `KEY=value` pairs, `--password` and `mysql -p` |
-| Call | `POST /api/ai/docs/...` returns 202 and runs in `server/ai_jobs.py`, one job per target, with 409 for a duplicate. `core/ai.py` calls `POST /v1/messages` on the Anthropic API with `anthropic-version: 2023-06-01`, default model `claude-sonnet-5-5`, standard library only. It retries once on 429 and 5xx, removes the key from error text, and treats `stop_reason: refusal` as an error so that partial text never becomes a document |
+| Masking | `core/redact.py` runs **before** the cut, because a secret cut in half would lose the prefix the mask recognizes, and again on the final text. It covers API key formats, JWT, `Bearer`, passwords in URLs, sensitive `KEY=value` pairs, `--password`, `mysql -p`, and the password given to `sudo -S` (or `--stdin`) through `echo` or `printf` |
+| Call | `POST /api/ai/docs/...` requires the `preview_id` of the same target's preview, otherwise 400, and sends the stored text without recomputing it; a preview is good for one send. It returns 202 and runs in `server/ai_jobs.py`, one job per target, with 409 for a duplicate. `core/ai.py` calls `POST /v1/messages` on the Anthropic API with `anthropic-version: 2023-06-01`, default model `claude-sonnet-5-5`, standard library only. It retries once on 429 and 5xx, removes the key from error text, and treats `stop_reason: refusal` as an error so that partial text never becomes a document |
 | Output | `<memory>.doc.md` next to the memory and `<data>/DOCUMENTACAO.md`, with a header stating it was generated by AI, the model and the date. A response cut by `max_tokens` gains a warning. `INDICE.md` links the documents |
 
 `VULCAN_ANTHROPIC_BASE_URL` changes the base for a proxy or test server. It must be `https`, and `http` is accepted only for `127.0.0.1`, `localhost` and `::1`, so the key never leaves the machine in clear text. The transport is injectable in `AnthropicClient`, so tests never reach the network.

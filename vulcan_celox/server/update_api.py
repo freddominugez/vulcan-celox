@@ -43,32 +43,39 @@ def register_update_api(app) -> None:
                 "newer": is_newer(latest, __version__), "reason": data.get("reason"),
                 "checked_at": data.get("checked_at"), "dismissed": data.get("dismissed")}
 
-    def query(data: Dict[str, Any]) -> Dict[str, Any]:
+    busy = {"query": False}  # one automatic query at a time; the others answer with what is already known
+
+    def query() -> Dict[str, Any]:
+        """The network query runs outside the lock (up to ~16 s); only reading and saving the state hold it."""
         found = fetch_latest(app.env, app.runner, __version__, app.update_transport)
-        data = {**data, "checked_at": time.time()}
-        if "reason" in found:  # keeps what was already known
-            data["reason"] = found["reason"]
-        else:
-            data = {**data, **found, "reason": None}
-        app.store.save(STORE_KEY, data)
-        return data
+        with lock:
+            data = {**saved(), "checked_at": time.time()}  # what PUT changed meanwhile (enabled, dismissed) stays
+            if "reason" in found:  # keeps what was already known
+                data["reason"] = found["reason"]
+            else:
+                data = {**data, **found, "reason": None}
+            app.store.save(STORE_KEY, data)
+            return data
 
     @srv.route("GET", "/api/update")
     def _status(_req: Request):
         with lock:
             data = saved()
             stale = time.time() - _when(data) >= INTERVAL
-            if enabled(data) and stale:
-                data = query(data)
-            return payload(data)
+            if not (enabled(data) and stale) or busy["query"]:
+                return payload(data)
+            busy["query"] = True
+        try:
+            return payload(query())
+        finally:
+            with lock:
+                busy["query"] = False
 
     @srv.route("POST", "/api/update/check")
     def _check(_req: Request):
-        with lock:
-            data = saved()
-            if not allowed():
-                raise HttpError(409, "a consulta de versão está desligada neste ambiente")
-            return payload(query(data))
+        if not allowed():
+            raise HttpError(409, "a consulta de versão está desligada neste ambiente")
+        return payload(query())
 
     @srv.route("PUT", "/api/update")
     def _set(req: Request):

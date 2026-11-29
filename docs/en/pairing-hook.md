@@ -11,6 +11,10 @@ Vulcan Celox links each terminal tab to the Claude Code session started in it, s
 
 The hook's file wins over pairing by folder and time.
 
+## Attention hook
+
+The same command installs a second script, `vulcan-atencao.py`, in Claude Code's `Notification` and `Stop` hooks. It reports right away what the JSONL only shows later: `Stop` becomes "your turn", and `Notification` becomes "waiting for permission" when the notice mentions permission, otherwise "your turn". The script records only the notice type and the time in `<data>/attention/<session_id>.json`. It does not keep the notice text, does not use the network and never fails. Without it, the attention state comes from reading the session file.
+
 ## Install
 
 ```bash
@@ -22,10 +26,10 @@ cd ~ && PYTHONPATH="$HOME/Applications/Vulcan Celox.app/Contents/Resources" pyth
 
 The command:
 
-1. writes the script to `<data>/hooks/vulcan-pareamento.py`;
+1. writes the scripts `<data>/hooks/vulcan-pareamento.py` and `<data>/hooks/vulcan-atencao.py`;
 2. if `~/.claude/settings.json` exists, copies it to `~/.claude/settings.json.vulcan-backup-<date>`, where `<date>` is the time in seconds since 1970;
-3. adds the entry below to `hooks.SessionStart`, touching nothing else (running it again does not duplicate it);
-4. prints a JSON with `script`, `settings`, `backup` and `already_installed`.
+3. adds the entry below to `hooks.SessionStart` and an entry for `vulcan-atencao.py` to `hooks.Notification` and to `hooks.Stop`, touching nothing else (running it again does not duplicate them);
+4. prints a JSON with `script`, `settings`, `backup` and `already_installed`, which is `true` only when all three entries were already there.
 
 ```json
 { "hooks": [ { "type": "command", "command": "'/Users/<you>/Library/Application Support/VulcanCelox/hooks/vulcan-pareamento.py'" } ] }
@@ -39,13 +43,13 @@ This is Vulcan Celox's only write to `~/.claude`, and it happens only through th
 
 ## Check
 
-1. In `~/.claude/settings.json`, the `hooks.SessionStart` entry with `vulcan-pareamento.py` is in single quotes.
+1. In `~/.claude/settings.json`, the `hooks.SessionStart` entry with `vulcan-pareamento.py` is in single quotes, and `hooks.Notification` and `hooks.Stop` each have an entry with `vulcan-atencao.py`.
 2. Open a tab in Vulcan Celox and run `claude`. Within a few seconds `<data>/pairings/<session_id>.json` appears, and the session shows "pareada" (paired) on the Agents screen and in the tab's prompt bar.
 3. Outside Vulcan, the hook writes nothing.
 
 ## Remove
 
-Delete the entry with `vulcan-pareamento.py` from `hooks.SessionStart` in `~/.claude/settings.json` (or restore the backup). Pairing goes back to folder and time.
+Delete the entry with `vulcan-pareamento.py` from `hooks.SessionStart` and the entries with `vulcan-atencao.py` from `hooks.Notification` and `hooks.Stop` in `~/.claude/settings.json` (or restore the backup). Pairing goes back to folder and time, and attention comes only from reading the session file again.
 
 ## Codex
 
