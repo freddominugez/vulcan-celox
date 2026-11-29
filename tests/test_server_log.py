@@ -148,5 +148,27 @@ class FilaDeConexoesTest(ServerTestCase):
         self.assertEqual(self.app.server.httpd.request_queue_size, 64)
 
 
+class PythonNoLogTest(TempDirTestCase):
+    def test_serve_registra_o_proprio_python(self):
+        """validate.sh reads this line to learn which Python the native app picked."""
+        import subprocess
+        import sys
+        home = self.tmp / "home"
+        env = dict(os.environ, VULCAN_CELOX_HOME=str(home), VULCAN_KEYSTORE="memory", VULCAN_AUTOSTART="0",
+                   VULCAN_UPDATE_CHECK="0", VULCAN_LERD_BIN=str(self.tmp / "sem-lerd"),
+                   VULCAN_VALET_BIN=str(self.tmp / "sem-valet"), VULCAN_LERD_API="http://127.0.0.1:1",
+                   CLAUDE_CONFIG_DIR=str(self.tmp / "claude"), CODEX_HOME=str(self.tmp / "codex"))
+        proc = subprocess.Popen([sys.executable, "-m", "vulcan_celox", "--serve"], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        try:
+            self.assertTrue(proc.stdout.readline().startswith("VULCAN_PORT="))
+        finally:
+            proc.terminate()
+            proc.wait(30)
+            proc.stdout.close()
+        path, _err = server_log.log_paths(home)
+        self.assertIn(f" INFO python {sys.executable}\n", path.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

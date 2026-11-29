@@ -381,6 +381,7 @@ def serve(port: int = 0) -> int:
     # the native app exits with SIGTERM: treat it as an interrupt so memories and index get saved
     signal.signal(signal.SIGTERM, _raise_interrupt)
     log.info("servidor %s no ar na porta %s", __version__, app.server.port)
+    log.info("python %s", sys.executable)  # validate.sh reads it: which Python the native app picked
     sys.stdout.write(f"VULCAN_PORT={app.server.port}\n")
     sys.stdout.flush()
     app.autostart.begin()  # the environment starts with the app, without delaying the window

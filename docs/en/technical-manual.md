@@ -672,6 +672,15 @@ Steps of the script: `compileall`; user guide equals its generated form; `unitte
 
 Other tools: `bash scripts/test_linux.sh` runs the suite in a `python:3.9-slim` container (`VULCAN_LINUX_IMAGE`, podman or docker).
 
+### Which Python
+
+The app and the sensor pick Python by different rules, on purpose:
+
+- **Native app** (`usablePython()` in `packaging/macos/server.swift`): `VULCAN_PYTHON`, then `/opt/homebrew/bin/python3`, `/usr/local/bin/python3` and `/usr/bin/python3`, the first one with Python 3.9 or newer. The web interface does not use Tk.
+- **`validate.sh`** (`pick_python`): the first one with Tk 8.6 or newer, else `/usr/bin/python3`, because `--selftest` and the old tkinter interface do not draw on the system Tk 8.5. `PYTHON` overrides it.
+
+The server writes `python <sys.executable>` to `servidor.log` when it starts. After the first snapshot, `validate.sh` reads that line, prints `app nativo: <path>` and, when the app's Python is a different one, runs `compileall` and `--selftest` on it too. The full suite does not run twice. In CI, `VULCAN_PYTHON` points at the sensor's Python, so both match.
+
 Tests that hold rules from section 2:
 
 | Test | Holds |
