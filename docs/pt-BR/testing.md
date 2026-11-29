@@ -18,6 +18,8 @@
 | Pasta hostil | O servidor não importa módulo da pasta atual |
 | Instalação | Instala em pastas temporárias |
 
+Quando o `validate.sh` falha, antes de apagar a pasta temporária ele copia os `logs/` de cada `home-*`, o `lerd-api.err` e as capturas para `${VULCAN_VALIDATE_FALHA:-$TMPDIR/vulcan-validate-falha}`, imprime `logs preservados em <pasta>`, o fim do `servidor-erro.log` e os processos `vulcan_celox` que sobraram. A pasta é substituída a cada falha; com sucesso, nada fica. O código de saída não muda. No GitHub Actions, o job do macOS sobe essa pasta como artefato quando falha. Para conferir o caminho, `VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT=1` (só para teste) força uma falha logo depois do primeiro snapshot nativo.
+
 `bash scripts/test_linux.sh` roda a suíte num contêiner `python:3.9-slim` (podman ou docker). O GitHub Actions também gera os pacotes de Linux, confere os hashes e instala o `.deb` no Ubuntu 22.04.
 
 ## Princípios

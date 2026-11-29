@@ -18,6 +18,8 @@
 | Hostile folder | The server does not import modules from the current folder |
 | Installation | Install into temporary folders |
 
+When `validate.sh` fails, before deleting its temporary folder it copies each `home-*`'s `logs/`, `lerd-api.err` and the captures to `${VULCAN_VALIDATE_FALHA:-$TMPDIR/vulcan-validate-falha}`, prints `logs preservados em <folder>`, the end of `servidor-erro.log` and any `vulcan_celox` processes left. The folder is replaced on each failure; on success nothing is left. The exit code does not change. On GitHub Actions the macOS job uploads that folder as an artifact when it fails. To check the path, `VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT=1` (test only) forces a failure right after the first native snapshot.
+
 `bash scripts/test_linux.sh` runs the suite in a `python:3.9-slim` container (podman or docker). GitHub Actions also builds the Linux packages, checks the hashes and installs the `.deb` on Ubuntu 22.04.
 
 ## Principles

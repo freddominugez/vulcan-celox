@@ -22,8 +22,15 @@ TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/vulcan-validate.XXXXXX")"
 # test copies are not registered with macOS: they became repeated icons in Launchpad
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 unregister() { [ -x "$LSREGISTER" ] && "$LSREGISTER" -u "$1" >/dev/null 2>&1 || true; }
-cleanup() { unregister "$ROOT/dist/Vulcan Celox.app"; unregister "$TMP_ROOT/Applications/Vulcan Celox.app"; find "$TMP_ROOT" -depth -delete 2>/dev/null || true; }
-trap cleanup EXIT
+# on a failure the logs and captures go to ${VULCAN_VALIDATE_FALHA:-$TMPDIR/vulcan-validate-falha} before TMP_ROOT is deleted
+. "$ROOT/scripts/validate_cleanup.sh"
+on_exit() {
+  local status=$?
+  unregister "$ROOT/dist/Vulcan Celox.app"; unregister "$TMP_ROOT/Applications/Vulcan Celox.app"
+  validate_cleanup "$status"
+  exit "$status"
+}
+trap on_exit EXIT
 
 RUN_ID=0
 isolated_env() {
@@ -100,6 +107,8 @@ if [ -f scripts/build_app.sh ]; then
     isolated_env "dist/Vulcan Celox.app/Contents/MacOS/vulcan-celox" --snapshot "$shot" --route "$route" --wait 3 \
       --eval "$CLIP_JS"
     [ "$(stat -f %z "$shot")" -gt 20000 ] || { echo "snapshot vazio: $shot"; exit 1; }
+    # test only: a failure after the first snapshot, when a real servidor.log exists, exercises the evidence copy
+    [ "${VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT:-0}" != 1 ] || { echo "falha forçada após o primeiro snapshot (VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT=1)"; exit 1; }
   done
 
   . scripts/sensores_interface.sh

@@ -68,6 +68,16 @@ class MacosPythonTest(unittest.TestCase):
         self.assertRegex(sensors, r'\n\s+VULCAN_PYTHON_ONLY:\s*"1"')
         self.assertIn("run: bash scripts/validate.sh", sensors)
 
+    def test_falha_do_validate_vira_artefato(self):
+        # validate.sh copies the evidence to VULCAN_VALIDATE_FALHA on failure; the job uploads that folder
+        sensors = self.text.split("name: All sensors", 1)[1]
+        self.assertRegex(sensors, r"\n\s+VULCAN_VALIDATE_FALHA:\s*\$\{\{\s*runner\.temp\s*\}\}/validate-falha\s*\n")
+        upload = re.search(r"uses:\s*actions/upload-artifact@(\S+)\s*\n((?:\s+.*\n?)+)", sensors)
+        self.assertIsNotNone(upload, "o job do macOS precisa subir a pasta de falha")
+        self.assertEqual(upload.group(1), EXPECTED_MAJOR["actions/upload-artifact"])
+        self.assertRegex(upload.group(2), r"\n?\s+if:\s*failure\(\)\s*\n")
+        self.assertRegex(upload.group(2), r"\n\s+path:\s*\$\{\{\s*runner\.temp\s*\}\}/validate-falha")
+
     def test_mantem_runner_e_prazo(self):
         self.assertRegex(self.text, r"\n\s+runs-on:\s*macos-15\s*\n")
         self.assertRegex(self.text, r"\n\s+timeout-minutes:\s*45\s*\n")

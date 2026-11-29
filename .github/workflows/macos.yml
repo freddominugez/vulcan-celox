@@ -28,4 +28,11 @@ jobs:
           PYTHON: ${{ steps.py.outputs.python-path }}
           VULCAN_PYTHON: ${{ steps.py.outputs.python-path }}
           VULCAN_PYTHON_ONLY: "1"
+          # on a failure validate.sh copies the logs and captures here before deleting its temporary folder
+          VULCAN_VALIDATE_FALHA: ${{ runner.temp }}/validate-falha
         run: bash scripts/validate.sh
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: vulcan-celox-macos-validate-falha
+          path: ${{ runner.temp }}/validate-falha
