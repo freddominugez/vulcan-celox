@@ -119,6 +119,8 @@ Closing the last window does not quit: the app stays in the menu bar. `WebWindow
 
 In the last two modes the token never goes on a command line. A 0600 page, `<data>/abrir-janela.html`, redirects to the app with the token in the URL fragment, and `web/js/api.mjs` moves it to `sessionStorage` and removes it from the address bar.
 
+The GTK window lives in `desktop_linux_gtk.py` (`run_gtk`). A hidden sensor mode, with the same options and exits as the macOS `--snapshot`, injects the `window.__vtErrors` collector only in that mode and runs `--eval` in the main window and in each detached window; `scripts/sensores_linux.sh` uses it.
+
 ### Windows
 
 `desktop_windows.py` reuses the Linux shell with `VulcanApp` in its own process, in the `app` mode with Edge or Chrome, and the `browser` mode as a fallback. The token follows the same 0600-page path as Linux. The packaged `.zip` carries an embedded Python and a `Vulcan Celox.cmd` launcher. Terminals use ConPTY through `ctypes` (`core/pty_windows.py`), with PowerShell by default. Process creation goes through `core/runner.py` with `CREATE_NO_WINDOW`, and URLs, folders and editors open without passing through `cmd.exe`, so a file name cannot become a command.

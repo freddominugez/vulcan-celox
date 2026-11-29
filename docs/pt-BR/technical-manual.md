@@ -119,6 +119,8 @@ Fechar a última janela não encerra: o app fica na barra de menu. `WebWindowCon
 
 Nos dois últimos modos o token nunca vai para uma linha de comando. Uma página 0600, `<dados>/abrir-janela.html`, redireciona para o app com o token no fragmento da URL, e `web/js/api.mjs` passa o token para o `sessionStorage` e o tira da barra de endereço.
 
+A janela GTK fica em `desktop_linux_gtk.py` (`run_gtk`). Um modo sensor oculto, com as mesmas opções e saídas do `--snapshot` do macOS, injeta o coletor `window.__vtErrors` só nesse modo e roda o `--eval` na janela principal e em cada janela destacada; `scripts/sensores_linux.sh` usa esse modo.
+
 ### Windows
 
 `desktop_windows.py` reaproveita a casca do Linux com `VulcanApp` no próprio processo, no modo `app` com Edge ou Chrome, e o modo `browser` como reserva. O token segue o mesmo caminho da página 0600 do Linux. O `.zip` leva um Python embutido e o lançador `Vulcan Celox.cmd`. Os terminais usam ConPTY por `ctypes` (`core/pty_windows.py`), com PowerShell como padrão. Processos são criados por `core/runner.py` com `CREATE_NO_WINDOW`, e URLs, pastas e editores abrem sem passar por `cmd.exe`, para um nome de arquivo não virar comando.

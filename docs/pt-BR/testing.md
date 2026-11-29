@@ -22,6 +22,8 @@ Quando o `validate.sh` falha, antes de apagar a pasta temporária ele copia os `
 
 `bash scripts/test_linux.sh` roda a suíte num contêiner `python:3.9-slim` (podman ou docker). O GitHub Actions também gera os pacotes de Linux, confere os hashes e instala o `.deb` no Ubuntu 22.04.
 
+`bash scripts/sensores_linux.sh` abre a casca GTK do Linux numa janela WebKit2GTK de verdade pelo modo sensor oculto de `desktop_linux.py` (`--route`, `--size`, `--wait`, `--eval`, `--snapshot`, com as saídas 0, 1, 2 sem GTK, 3 erro de JavaScript e 4 fora da origem, como no macOS). Confere as rotas principais, um erro de JavaScript proposital, a tela Code, o foco no terminal destacado (N9), o compositor do Codex em 900x480 (N14) e o `SIGTERM` na janela GTK e no modo navegador. No GitHub Actions o job `gtk-sensors` roda o script no Ubuntu 24.04 sob `dbus-run-session -- xvfb-run`; numa área de trabalho Linux, basta `bash scripts/sensores_linux.sh`. Os ajudantes comuns aos dois sensores ficam em `scripts/sensores_comum.sh`.
+
 ## Princípios
 
 - **O sensor decide, não quem escreveu.** Um item do contrato está pronto quando o sensor dele está verde.

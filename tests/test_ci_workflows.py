@@ -83,5 +83,38 @@ class MacosPythonTest(unittest.TestCase):
         self.assertRegex(self.text, r"\n\s+timeout-minutes:\s*45\s*\n")
 
 
+class GtkSensorsJobTest(unittest.TestCase):
+    """T05: the GTK shell opens in a real WebKit2GTK window in CI, under Xvfb, isolated from real data."""
+
+    def setUp(self):
+        text = read("linux-mint.yml")
+        self.assertIn("\n  gtk-sensors:\n", text)
+        self.job = text.split("\n  gtk-sensors:\n", 1)[1]
+
+    def test_xvfb_dbus_e_webkit(self):
+        self.assertRegex(self.job, r"\n\s+runs-on:\s*ubuntu-24\.04\s*\n")
+        self.assertRegex(self.job, r"\n\s+timeout-minutes:\s*15\s*\n")
+        for package in ("xvfb", "dbus", "python3-gi", "python3-gi-cairo", "gir1.2-webkit2-4.1"):
+            self.assertRegex(self.job, r"\s" + re.escape(package) + r"\s")
+        self.assertIn("dbus-run-session -- xvfb-run -a", self.job)
+        self.assertIn("bash scripts/sensores_linux.sh", self.job)
+
+    def test_isolado_e_falha_vira_artefato(self):
+        self.assertRegex(self.job, r"\n\s+VULCAN_KEYSTORE:\s*memory\s*\n")
+        self.assertRegex(self.job, r"\n\s+VULCAN_VALIDATE_FALHA:\s*\$\{\{\s*runner\.temp\s*\}\}/sensores-linux-falha\s*\n")
+        upload = re.search(r"uses:\s*actions/upload-artifact@(\S+)\s*\n((?:\s+.*\n?)+)", self.job)
+        self.assertIsNotNone(upload)
+        self.assertEqual(upload.group(1), EXPECTED_MAJOR["actions/upload-artifact"])
+        self.assertRegex(upload.group(2), r"\n?\s+if:\s*failure\(\)\s*\n")
+        # the script itself isolates every run: temporary home, memory keychain, no real Lerd, agent fixtures
+        script = (WORKFLOWS.parent.parent / "scripts" / "sensores_comum.sh").read_text(encoding="utf-8")
+        for needle in ('VULCAN_CELOX_HOME="$TMP_ROOT/home-', "VULCAN_KEYSTORE=memory", 'VULCAN_LERD_API="http://127.0.0.1:1"',
+                       'CLAUDE_CONFIG_DIR="$ROOT/tests/fixtures/', 'CODEX_HOME="$ROOT/tests/fixtures/'):
+            self.assertIn(needle, script)
+        linux = (WORKFLOWS.parent.parent / "scripts" / "sensores_linux.sh").read_text(encoding="utf-8")
+        self.assertIn('. "$ROOT/scripts/sensores_comum.sh"', linux)
+        self.assertNotIn("$(stat -f", linux + script)  # BSD only: Linux sizes go through file_size (wc -c)
+
+
 if __name__ == "__main__":
     unittest.main()

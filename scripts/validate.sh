@@ -35,26 +35,8 @@ on_exit() {
 }
 trap on_exit EXIT
 
-RUN_ID=0
-isolated_env() {
-  # each run gets its own data directory
-  RUN_ID=$((RUN_ID + 1))
-  env VULCAN_CELOX_HOME="$TMP_ROOT/home-$RUN_ID" \
-      VULCAN_LEGACY_HOME="$TMP_ROOT/legacy" \
-      VULCAN_VALET_HOME="$TMP_ROOT/valet" \
-      VULCAN_VALET_BIN="$TMP_ROOT/sem-valet" \
-      VULCAN_LERD_BIN="$TMP_ROOT/sem-lerd" \
-      VULCAN_LERD_DATA="$TMP_ROOT/lerd-data" \
-      VULCAN_LERD_API="http://127.0.0.1:1" \
-      VULCAN_KEYSTORE=memory \
-      VULCAN_AUTOSTART=0 VULCAN_UPDATE_CHECK=0 \
-      VULCAN_LANGUAGE="${SENSOR_LANGUAGE:-pt}" \
-      CLAUDE_CONFIG_DIR="$ROOT/tests/fixtures/agents/claude" \
-      CODEX_HOME="$ROOT/tests/fixtures/agents/codex" \
-      "$@"
-}
-
-step() { printf '\n==> %s\n' "$*"; }
+# isolated_env, step, file_size, expect, CLIP_JS, UNHIDE_JS, SENSOR_ROUTES and codex_fixture, shared with sensores_linux.sh
+. "$ROOT/scripts/sensores_comum.sh"
 
 step "compileall"
 "$PY" -m compileall -q vulcan_celox tests
@@ -92,26 +74,17 @@ if [ -f scripts/build_app.sh ]; then
   icns="dist/Vulcan Celox.app/Contents/Resources/AppIcon.icns"
   [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "dist/Vulcan Celox.app/Contents/Info.plist")" = "AppIcon" ] || { echo "Info.plist sem CFBundleIconFile"; exit 1; }
   shot_png="dist/Vulcan Celox.app/Contents/Resources/vulcan_celox/web/img/manual/visao-geral.png"
-  [ -f "$shot_png" ] && [ "$(stat -f %z "$shot_png")" -gt 20000 ] || { echo "captura do guia ausente no pacote: $shot_png"; exit 1; }
+  [ -f "$shot_png" ] && [ "$(file_size "$shot_png")" -gt 20000 ] || { echo "captura do guia ausente no pacote: $shot_png"; exit 1; }
   [ "$(sips -g pixelWidth "$icns" 2>/dev/null | awk '/pixelWidth/ {print $2}')" = "1024" ] || { echo "AppIcon.icns ausente ou sem 1024 px"; exit 1; }
 
-  # a visible panel or strip with a normal-flow child extending past the bottom edge becomes an error
-  # (overflow hidden + a container that squeezes); absolutely positioned decoration does not count
-  CLIP_JS="setTimeout(function () { document.querySelectorAll('.panel, .ag-banner').forEach(function (el) {
-    if (el.offsetParent === null) return;
-    var box = el.getBoundingClientRect();
-    var cut = Array.prototype.some.call(el.children, function (c) { var pos = getComputedStyle(c).position;
-      return pos !== 'absolute' && pos !== 'fixed' && c.getBoundingClientRect().bottom > box.bottom + 1; });
-    if (cut) { var h = el.querySelector('h1, h2, h3');
-      window.__vtErrors.push('painel cortado: ' + (h ? h.textContent.trim() : el.className)); } }); }, 1800);"
 
   step "snapshot do app nativo (servidor embutido + interface web)"
   # the agent fixtures (CLAUDE_CONFIG_DIR, CODEX_HOME) enter through isolated_env; the snapshot fails on a JS error
-  for route in "#/overview" "#/codigo" "#/terminals" "#/tasks" "#/agentes" "#/agentes/11111111-2222-4333-8444-555555555555" "#/agentes/historico" "#/agentes/branches" "#/prompts" "#/ambiente" "#/depuracao"; do
+  for route in $SENSOR_ROUTES; do
     shot="$TMP_ROOT/snapshot-$(printf '%s' "$route" | tr -c 'a-z0-9' '_').png"
     isolated_env "dist/Vulcan Celox.app/Contents/MacOS/vulcan-celox" --snapshot "$shot" --route "$route" --wait 3 \
       --eval "$CLIP_JS"
-    [ "$(stat -f %z "$shot")" -gt 20000 ] || { echo "snapshot vazio: $shot"; exit 1; }
+    [ "$(file_size "$shot")" -gt 20000 ] || { echo "snapshot vazio: $shot"; exit 1; }
     # test only: a failure after the first snapshot, when a real servidor.log exists, exercises the evidence copy
     [ "${VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT:-0}" != 1 ] || { echo "falha forçada após o primeiro snapshot (VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT=1)"; exit 1; }
     if [ -z "${APP_PY:-}" ]; then
@@ -338,7 +311,7 @@ s = http.server.HTTPServer(("127.0.0.1", 0), h); print(s.server_port, flush=True
     target="$(readlink "$TMP_ROOT/Desktop/Vulcan Celox")"
     [ "$target" = "$TMP_ROOT/Applications/Vulcan Celox.app" ] || { echo "atalho aponta para $target"; exit 1; }
     isolated_env "$TMP_ROOT/Desktop/Vulcan Celox/Contents/MacOS/vulcan-celox" --snapshot "$TMP_ROOT/snapshot-atalho.png" --wait 2
-    [ "$(stat -f %z "$TMP_ROOT/snapshot-atalho.png")" -gt 20000 ] || { echo "snapshot pelo atalho falhou"; exit 1; }
+    [ "$(file_size "$TMP_ROOT/snapshot-atalho.png")" -gt 20000 ] || { echo "snapshot pelo atalho falhou"; exit 1; }
   fi
 fi
 
