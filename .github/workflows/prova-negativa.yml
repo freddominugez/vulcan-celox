@@ -41,7 +41,7 @@ jobs:
           cat out.log
           echo "exit=$code"
           [ "$code" -ne 0 ] || { echo "PROVA NEGATIVA FALHOU: o sensor não pegou a mutação"; exit 1; }
-          last_step="$(sed -n '/falhou:/q; s/^==> //p' out.log | tail -1)"
+          last_step="$(sed -n '/^falhou:/q; s/^==> //p' out.log | tail -1)"
           echo "passo que falhou: $last_step"
-          echo "$(grep -m1 'falhou:' out.log)"
+          echo "$(grep -m1 '^falhou:' out.log)"
           case "$last_step" in *"${{ matrix.passo }}"*) echo "PROVA NEGATIVA OK";; *) echo "PROVA NEGATIVA FALHOU: esperado '${{ matrix.passo }}'"; exit 1;; esac
