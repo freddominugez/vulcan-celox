@@ -22,6 +22,8 @@ trap on_exit EXIT
 
 APP=("$PY" -m vulcan_celox.desktop_linux)
 fail() { echo "falhou: $*"; exit 1; }
+# term_app PID: PID is the background subshell running isolated_env; the signal goes to its child, the app itself
+term_app() { local child; child="$(pgrep -P "$1" | head -1)"; [ -n "$child" ] || fail "o processo do app sob $1 sumiu"; kill -TERM "$child"; }
 
 # sensor NAME EXPECTED_EXIT ARGS...: runs the GTK sensor, keeps its output in TMP_ROOT/NAME.out, checks the exit code
 sensor() {
@@ -93,7 +95,7 @@ log="$TMP_ROOT/home-$RUN_ID/logs/servidor.log"
 wait_for "$TMP_ROOT/sigterm-gtk.out" '^webkit2gtk ' 60 && wait_for "$log" 'no ar na porta' 30 || { kill "$pid" 2>/dev/null; fail "a janela GTK não subiu"; }
 port="$(sed -n 's/.*no ar na porta \([0-9]*\).*/\1/p' "$log" | head -1)"
 sleep 2
-kill -TERM "$pid"
+term_app "$pid"
 code=0; wait "$pid" || code=$?
 sed 's/^/  /' "$TMP_ROOT/sigterm-gtk.out"
 [ "$code" -eq 0 ] || fail "SIGTERM na janela GTK saiu com $code"
@@ -113,7 +115,7 @@ wait_for "$TMP_ROOT/xdg-open.args" 'abrir-janela.html' 30 || { kill "$pid" 2>/de
 [ -f "$home/abrir-janela.html" ] || { kill "$pid" 2>/dev/null; fail "o lançador não foi criado em $home"; }
 grep -q '#' "$TMP_ROOT/xdg-open.args" && { kill "$pid" 2>/dev/null; fail "o xdg-open recebeu um fragmento (token) na linha de comando"; }
 port="$(sed -n 's/.*no ar na porta \([0-9]*\).*/\1/p' "$home/logs/servidor.log" | head -1)"
-kill -TERM "$pid"
+term_app "$pid"
 code=0; wait "$pid" || code=$?
 [ "$code" -eq 0 ] || fail "SIGTERM no modo navegador saiu com $code"
 [ ! -e "$home/abrir-janela.html" ] || fail "o lançador com o token ficou no disco depois do SIGTERM"
