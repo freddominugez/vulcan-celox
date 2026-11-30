@@ -119,6 +119,8 @@ Fechar a última janela não encerra: o app fica na barra de menu. `WebWindowCon
 
 Nos dois últimos modos o token nunca vai para uma linha de comando. Uma página 0600, `<dados>/abrir-janela.html`, redireciona para o app com o token no fragmento da URL, e `web/js/api.mjs` passa o token para o `sessionStorage` e o tira da barra de endereço.
 
+A janela GTK fica em `desktop_linux_gtk.py` (`run_gtk`). Um modo sensor oculto, com as mesmas opções e saídas do `--snapshot` do macOS, injeta o coletor `window.__vtErrors` só nesse modo e roda o `--eval` na janela principal e em cada janela destacada; `scripts/sensores_linux.sh` usa esse modo.
+
 ### Windows
 
 `desktop_windows.py` reaproveita a casca do Linux com `VulcanApp` no próprio processo, no modo `app` com Edge ou Chrome, e o modo `browser` como reserva. O token segue o mesmo caminho da página 0600 do Linux. O `.zip` leva um Python embutido e o lançador `Vulcan Celox.cmd`. Os terminais usam ConPTY por `ctypes` (`core/pty_windows.py`), com PowerShell como padrão. Processos são criados por `core/runner.py` com `CREATE_NO_WINDOW`, e URLs, pastas e editores abrem sem passar por `cmd.exe`, para um nome de arquivo não virar comando.
@@ -671,6 +673,15 @@ A descrição completa está em [testing.md](testing.md). Em resumo, `bash scrip
 Etapas do script: `compileall`; manual do usuário igual à forma gerada; `unittest` no Python atual e no Python 3.9 do sistema; `--selftest` sem backend e com Lerd falso e painel fora do ar; build do bundle, `plutil`, tamanho do ícone; `--snapshot` das rotas principais com fixtures; telas com `tests/tools/fake_lerd_api.py` e `tests/tools/fake-lerd`, em que cada seletor esperado começa como erro e só sai quando aparece; texto digitado sobrevivendo à lista de sites mudando; janela presa à origem; servidor sem importar da pasta atual; instalação em pastas temporárias.
 
 Outras ferramentas: `bash scripts/test_linux.sh` roda a suíte em um contêiner `python:3.9-slim` (`VULCAN_LINUX_IMAGE`, podman ou docker).
+
+### Qual Python
+
+O app e o sensor escolhem Python por regras diferentes, de propósito:
+
+- **App nativo** (`usablePython()` em `packaging/macos/server.swift`): `VULCAN_PYTHON`, depois `/opt/homebrew/bin/python3`, `/usr/local/bin/python3` e `/usr/bin/python3`, o primeiro com Python 3.9 ou mais novo. A interface web não usa Tk.
+- **`validate.sh`** (`pick_python`): o primeiro com Tk 8.6 ou mais novo, senão `/usr/bin/python3`, porque o `--selftest` e a interface tkinter antiga não desenham no Tk 8.5 do sistema. `PYTHON` sobrepõe.
+
+O servidor grava `python <sys.executable>` no `servidor.log` ao subir. Depois do primeiro snapshot, o `validate.sh` lê essa linha, imprime `app nativo: <caminho>` e, se o Python do app for outro, roda `compileall` e `--selftest` também nele. A suíte inteira não roda duas vezes. No CI, `VULCAN_PYTHON` aponta para o mesmo Python do sensor, então os dois coincidem.
 
 Testes que sustentam as regras da seção 2:
 

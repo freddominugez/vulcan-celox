@@ -1,13 +1,7 @@
 # shellcheck shell=bash
 # Browser sensors for the Code tab, the terminal and the themes. Loaded by scripts/validate.sh, which defines
-# isolated_env, step, CLIP_JS, TMP_ROOT and PY.
+# TMP_ROOT and PY and loads scripts/sensores_comum.sh (isolated_env, step, expect, CLIP_JS, UNHIDE_JS, codex_fixture).
 
-# each selector starts as a pending error and leaves the list when it appears; the snapshot fails (3) if any is missing
-expect() {
-  printf '%s' "[$1].forEach(function (s) { var tag = 'ausente: ' + s; window.__vtErrors.push(tag);
-    var t = setInterval(function () { if (document.querySelector(s)) { var i = window.__vtErrors.indexOf(tag);
-      if (i >= 0) window.__vtErrors.splice(i, 1); clearInterval(t); } }, 150); });"
-}
 step "agente vale somente para o terminal escolhido"
 isolated_env "dist/Vulcan Celox.app/Contents/MacOS/vulcan-celox" --snapshot "$TMP_ROOT/terminal-agent-scope.png" --route "#/overview" --wait 7 \
   --eval "$(cat tests/tools/sensor_terminal_agent_scope.js)"
@@ -132,7 +126,6 @@ step "aba Código segue o agente, pausa ao rolar e retoma"
 GROW_PID=$!
 # with the Mac screen idle the window is hidden and the app stops polling the server, on purpose; here it counts as
 # visible (in --snapshot mode, the shell also keeps WebKit from suspending the page)
-UNHIDE_JS="Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return false; } });"
 FOLLOW_JS="$UNHIDE_JS(function () {
   var tag = 'seguir o agente incompleto'; window.__vtErrors.push(tag); var fase = 0;
   function shown() { var p = document.querySelector('.code-path'); return p ? p.textContent : ''; }
@@ -348,18 +341,9 @@ isolated_env "dist/Vulcan Celox.app/Contents/MacOS/vulcan-celox" --snapshot "$TM
   --eval "$UNHIDE_JS window.__ROOT = '$ATALHOS_ROOT'; $(cat tests/tools/sensor_atalhos.js)"
 
 step "Terminais e Codex: rascunho, destino por ID, zero bytes e foco"
-# PTY fixture copied to an executable named exactly codex (procinfo recognizes the agent by that name), in a Git repository
+# PTY fixture: codex_fixture (sensores_comum.sh) copies it to an executable named codex, in a Git repository
 # of its own. The site variants get their own simulated Lerd, stopped with an explicit kill: no trap here, the cleanup
 # EXIT trap of validate.sh stays the only one.
-codex_fixture() {
-  mkdir -p "$1/projeto"
-  git -C "$1/projeto" init -q
-  printf 'linha antiga\n' > "$1/projeto/leia.txt"
-  git -C "$1/projeto" add leia.txt
-  git -C "$1/projeto" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm base
-  cp tests/tools/fixture_codex.py "$1/codex"
-  chmod +x "$1/codex"
-}
 for combo in "1440x900 pt claro global" "900x500 en escuro site" "900x480 es claro cross"; do
   set -- $combo
   codex_dir="$TMP_ROOT/codex-$4"

@@ -66,6 +66,8 @@ Sem suporte no Windows: Lerd e Valet (os sites PHP ficam em modo local), o hook 
 
 Baixe o `.deb` ou o `.tar.gz` na pre-release em Releases, ou gere os pacotes. Os testes rodam em contêiner e no CI, incluindo a instalação do `.deb` no Ubuntu 22.04, mas ele **não** foi aceito numa área de trabalho real, então ainda não há Release estável para Linux. Para gerar:
 
+A janela GTK também abre no CI, sob Xvfb no Ubuntu 24.04 (`scripts/sensores_linux.sh`, ver [testing.md](testing.md)). Precisa de `python3-gi`, `python3-gi-cairo` e `gir1.2-webkit2-4.1` (ou `-4.0`), com WebKit2GTK 2.40 ou mais novo.
+
 ```bash
 python3 scripts/package_linux.py
 cd executaveis/linux

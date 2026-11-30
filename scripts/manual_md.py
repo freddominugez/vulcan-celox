@@ -1,9 +1,11 @@
-"""Generates docs/pt-BR/user-guide.md (Portuguese) and docs/en/user-guide.md (English) from vulcan_celox/web/help/conteudo*.json.
+"""Generates docs/pt-BR/user-guide.md (Portuguese), docs/en/user-guide.md (English) and docs/es/user-guide.md (Spanish)
+from vulcan_celox/web/help/conteudo*.json.
 
-Usage: python3 scripts/manual_md.py                generates both
+Usage: python3 scripts/manual_md.py                generates all three
      python3 scripts/manual_md.py saida.md       Portuguese only, into saida.md
      python3 scripts/manual_md.py saida.md --en  English only, into saida.md
-The app's Help content and the Markdown manual come from the same file; validate.sh compares the two.
+     python3 scripts/manual_md.py saida.md --es  Spanish only, into saida.md
+The app's Help content and the Markdown manual come from the same file; validate.sh and tests/test_manual_md.py compare them.
 """
 
 import json
@@ -82,7 +84,7 @@ def main():
     elif lang != "pt":
         write(lang, LANGS[lang]["out"])
     else:
-        for code in ("pt", "en"):
+        for code in ("pt", "en", "es"):
             write(code, LANGS[code]["out"])
 
 

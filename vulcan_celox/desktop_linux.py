@@ -21,7 +21,7 @@ from typing import Callable, Optional, Tuple
 
 from vulcan_celox import APP_NAME, __version__
 from vulcan_celox.core.runner import Runner
-from vulcan_celox.core.i18n import tr
+from vulcan_celox.desktop_linux_gtk import SENSOR_NO_GTK, SensorOptions, parse_size, run_gtk, sensor_line
 
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave-browser",
             "microsoft-edge", "microsoft-edge-stable")
@@ -207,128 +207,24 @@ def run_browser(app, token: str) -> int:
     return 0
 
 
-def run_gtk(app, token: str, version: str) -> int:
-    import gi
-    gi.require_version("Gtk", "3.0")
-    gi.require_version("WebKit2", version)
-    from gi.repository import Gdk, GLib, Gtk, WebKit2
+def sensor_options(args) -> Optional[SensorOptions]:
+    """Sensor mode when --sensor or any sensor flag is given; None otherwise."""
+    given = (args.route, args.size, args.wait, args.eval_script, args.snapshot)
+    if not args.sensor and all(v is None for v in given):
+        return None
+    defaults = SensorOptions()
+    return SensorOptions(route=args.route or defaults.route, size=args.size or defaults.size,
+                         wait=defaults.wait if args.wait is None else max(0.0, args.wait),
+                         eval_script=args.eval_script, snapshot=args.snapshot)
 
-    port = app.server.port
-    bootstrap = bootstrap_script(token, port)
-    windows = {}
 
-    def run_js(view, script: str) -> None:
-        if hasattr(view, "evaluate_javascript"):
-            view.evaluate_javascript(script, -1, None, None, None, None, None)
-        else:
-            view.run_javascript(script, None, None, None)
-
-    def message_body(result):
-        value = result.get_js_value() if hasattr(result, "get_js_value") else result
-        return json.loads(value.to_json(0))
-
-    def make_window(route: str, title: str, key: str):
-        manager = WebKit2.UserContentManager()
-        manager.add_script(WebKit2.UserScript(bootstrap, WebKit2.UserContentInjectedFrames.TOP_FRAME,
-                                              WebKit2.UserScriptInjectionTime.START, None, None))
-        view = WebKit2.WebView.new_with_user_content_manager(manager)
-        window = Gtk.Window(title=title)
-        window.set_default_size(1280 if key == "main" else 900, 820 if key == "main" else 560)
-        window.set_icon_name("vulcan-celox")
-        window.add(view)
-        manager.register_script_message_handler("vulcan")
-        manager.connect("script-message-received::vulcan", lambda _m, result: on_message(view, window, message_body(result)))
-        view.connect("decide-policy", on_policy)
-        windows[key] = (window, view)
-
-        def on_destroy(_w):
-            windows.pop(key, None)
-            if key == "main":
-                Gtk.main_quit()
-            elif "main" in windows:
-                run_js(windows["main"][1], f"window.dispatchEvent(new CustomEvent('vulcan-popout-closed', {{detail: {json.dumps(key)}}}))")
-
-        window.connect("destroy", on_destroy)
-        view.load_uri(f"http://127.0.0.1:{port}/{route}")
-        window.show_all()
-        return window
-
-    def on_policy(_view, decision, decision_type) -> bool:
-        """Navigation away from the app is cancelled; a clicked external link opens in the default browser."""
-        if decision_type not in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION,
-                                 WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
-            return False
-        action = decision.get_navigation_action() if hasattr(decision, "get_navigation_action") else None
-        request = action.get_request() if action is not None else decision.get_request()
-        uri = request.get_uri() if request is not None else None
-        if decision_type == WebKit2.PolicyDecisionType.NAVIGATION_ACTION and is_app_uri(uri, port):
-            return False  # follows the default (use)
-        decision.ignore()
-        clicked = action is not None and action.get_navigation_type() == WebKit2.NavigationType.LINK_CLICKED
-        opener = shutil.which("xdg-open")
-        if clicked and opener and (uri or "").startswith(("http://", "https://")):
-            Runner().stream([opener, uri])
-        return True
-
-    def focus_popout(key: str) -> None:
-        """Brings the popped-out window forward and puts the focus in its terminal, as on macOS."""
-        popout_window, popout_view = windows[key]
-        popout_window.present()
-        run_js(popout_view, "window.vulcanFocusTerminal?.()")
-
-    def on_message(view, window, body) -> None:
-        if not is_app_uri(view.get_uri(), port):
-            return  # message from a page that is not the app's
-        kind = body.get("type")
-        if kind == "setTitle":
-            window.set_title(str(body.get("title") or APP_NAME))
-        elif kind == "close":
-            window.close()
-        elif kind == "popout" and body.get("id"):
-            key = str(body["id"])
-            if key in windows:
-                focus_popout(key)
-            else:
-                make_window(f"#/popout/{key}", str(body.get("title") or "Terminal"), key)
-        elif kind == "copy" and isinstance(body.get("text"), str):
-            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-            clipboard.set_text(body["text"], -1)
-            clipboard.store()
-        elif kind == "focusPopout" and str(body.get("id")) in windows:
-            focus_popout(str(body["id"]))
-        elif kind == "pickFolder":
-            purpose = body.get("purpose")
-            restore = purpose == "restore"
-            title, button = ((tr("Escolha o arquivo .zip do backup"), tr("Escolher backup")) if restore else
-                             (tr("Escolha onde salvar os backups, fora da pasta de dados"), tr("Salvar aqui")) if purpose == "backup" else
-                             (tr("Escolha a pasta onde o terminal vai abrir"), tr("Abrir terminal aqui")))
-            dialog = Gtk.FileChooserNative.new(title, window,
-                                               Gtk.FileChooserAction.OPEN if restore else Gtk.FileChooserAction.SELECT_FOLDER, button, tr("Cancelar"))
-            if restore:
-                file_filter = Gtk.FileFilter()
-                file_filter.set_name("ZIP")
-                file_filter.add_pattern("*.zip")
-                dialog.add_filter(file_filter)
-            start = body.get("start")
-            if start:
-                dialog.set_current_folder(os.path.expanduser(str(start)))
-            path = dialog.get_filename() if dialog.run() == Gtk.ResponseType.ACCEPT else None
-            dialog.destroy()
-            run_js(view, "window.dispatchEvent(new CustomEvent('vulcan-folder-picked', "
-                         f"{{detail: {{id: {json.dumps(str(body.get('id', '')))}, path: {json.dumps(path)}}}}}))")
-
-    def quit_on_signal(*_args) -> bool:
-        Gtk.main_quit()  # main() then runs app.shutdown()
-        return False  # GLib.SOURCE_REMOVE
-
-    # Gtk.main() runs in C and a Python handler would only run when control returns to Python: GLib takes the signal
-    add_signal = getattr(GLib, "unix_signal_add", None) or getattr(GLib, "unix_signal_add_full", None)
-    if add_signal is not None and hasattr(signal, "SIGTERM"):
-        add_signal(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_on_signal)
-
-    make_window("#/overview", APP_NAME, "main")
-    Gtk.main()
-    return 0
+def sensor_unavailable(env) -> Optional[str]:
+    """Why the GTK sensor cannot run here (exit 2), or None."""
+    if env.get("DISPLAY", env.get("WAYLAND_DISPLAY")) is None:
+        return "sem display (DISPLAY/WAYLAND_DISPLAY): rode sob xvfb-run"
+    if not gtk_webkit_version():
+        return "GTK 3 com WebKit2GTK 4.1/4.0 (PyGObject) indisponível: instale python3-gi e gir1.2-webkit2-4.1"
+    return None
 
 
 def main(argv=None) -> int:
@@ -337,7 +233,22 @@ def main(argv=None) -> int:
     parser.add_argument("--mode", choices=("gtk", "app", "browser"), help="force the window mode")
     parser.add_argument("--doctor", action="store_true", help="environment diagnostics as JSON")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
+    # hidden sensor mode (CI only), same flags as the macOS --snapshot sensor
+    hidden = argparse.SUPPRESS
+    parser.add_argument("--sensor", action="store_true", help=hidden)
+    parser.add_argument("--route", help=hidden)
+    parser.add_argument("--size", type=parse_size, help=hidden)
+    parser.add_argument("--wait", type=float, help=hidden)
+    parser.add_argument("--eval", dest="eval_script", help=hidden)
+    parser.add_argument("--snapshot", help=hidden)
     args = parser.parse_args(argv)
+    sensor = sensor_options(args)
+    if sensor is not None and not args.check and not args.doctor:
+        problem = sensor_unavailable(dict(os.environ))
+        if problem:
+            print(sensor_line(sensor.route, SENSOR_NO_GTK, problem), flush=True)
+            print(f"sensor: {problem}", file=sys.stderr)
+            return SENSOR_NO_GTK
 
     if args.doctor:
         from vulcan_celox.core.doctor import render
@@ -347,7 +258,7 @@ def main(argv=None) -> int:
     from vulcan_celox.core import paths, server_log
     from vulcan_celox.server.app import VulcanApp
     token = secrets.token_urlsafe(32)
-    if not args.check:
+    if not args.check and sensor is None:  # the sensor keeps stderr in the CI log
         server_log.redirect_stderr(paths.data_dir(), [token])  # a crash leaves its traceback in the error log
     log = server_log.setup(paths.data_dir(), [token])
     app = VulcanApp(token=token).start()
@@ -362,6 +273,8 @@ def main(argv=None) -> int:
         if args.mode:
             env["VULCAN_LINUX_MODE"] = args.mode
         mode, detail = choose_mode(env)
+        if sensor is not None:
+            return run_gtk(app, token, gtk_webkit_version(), sensor)
         if mode == "gtk":
             return run_gtk(app, token, detail)
         if mode == "app":

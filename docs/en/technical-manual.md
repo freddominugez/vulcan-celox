@@ -119,6 +119,8 @@ Closing the last window does not quit: the app stays in the menu bar. `WebWindow
 
 In the last two modes the token never goes on a command line. A 0600 page, `<data>/abrir-janela.html`, redirects to the app with the token in the URL fragment, and `web/js/api.mjs` moves it to `sessionStorage` and removes it from the address bar.
 
+The GTK window lives in `desktop_linux_gtk.py` (`run_gtk`). A hidden sensor mode, with the same options and exits as the macOS `--snapshot`, injects the `window.__vtErrors` collector only in that mode and runs `--eval` in the main window and in each detached window; `scripts/sensores_linux.sh` uses it.
+
 ### Windows
 
 `desktop_windows.py` reuses the Linux shell with `VulcanApp` in its own process, in the `app` mode with Edge or Chrome, and the `browser` mode as a fallback. The token follows the same 0600-page path as Linux. The packaged `.zip` carries an embedded Python and a `Vulcan Celox.cmd` launcher. Terminals use ConPTY through `ctypes` (`core/pty_windows.py`), with PowerShell by default. Process creation goes through `core/runner.py` with `CREATE_NO_WINDOW`, and URLs, folders and editors open without passing through `cmd.exe`, so a file name cannot become a command.
@@ -671,6 +673,15 @@ Full description in [testing.md](testing.md). In short, `bash scripts/validate.s
 Steps of the script: `compileall`; user guide equals its generated form; `unittest` on the current Python and on the system's Python 3.9; `--selftest` with no backend and with a fake Lerd and the panel down; bundle build, `plutil`, icon size; `--snapshot` of the main routes with fixtures; screens with `tests/tools/fake_lerd_api.py` and `tests/tools/fake-lerd`, where each expected selector starts as an error and clears only when it appears; typed text surviving a changing site list; window confined to the origin; server not importing from the current folder; installation in temporary folders.
 
 Other tools: `bash scripts/test_linux.sh` runs the suite in a `python:3.9-slim` container (`VULCAN_LINUX_IMAGE`, podman or docker).
+
+### Which Python
+
+The app and the sensor pick Python by different rules, on purpose:
+
+- **Native app** (`usablePython()` in `packaging/macos/server.swift`): `VULCAN_PYTHON`, then `/opt/homebrew/bin/python3`, `/usr/local/bin/python3` and `/usr/bin/python3`, the first one with Python 3.9 or newer. The web interface does not use Tk.
+- **`validate.sh`** (`pick_python`): the first one with Tk 8.6 or newer, else `/usr/bin/python3`, because `--selftest` and the old tkinter interface do not draw on the system Tk 8.5. `PYTHON` overrides it.
+
+The server writes `python <sys.executable>` to `servidor.log` when it starts. After the first snapshot, `validate.sh` reads that line, prints `app nativo: <path>` and, when the app's Python is a different one, runs `compileall` and `--selftest` on it too. The full suite does not run twice. In CI, `VULCAN_PYTHON` points at the sensor's Python, so both match.
 
 Tests that hold rules from section 2:
 

@@ -1,5 +1,8 @@
 """System notification: preference, safe command and text without conversation content."""
 
+import json
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -58,6 +61,38 @@ class TextoTest(unittest.TestCase):
 
     def test_so_avisa_com_a_janela_sem_foco(self):
         self.assertIn("if (!enabled || document.hasFocus()) return;", MODULE)
+
+
+@unittest.skipUnless(shutil.which("node"), "sem node")
+class FronteiraOscTest(unittest.TestCase):
+    """The real modules in node: what a program writes to the terminal never reaches native() nor /api/agents/notice."""
+
+    @classmethod
+    def setUpClass(cls):
+        probe = ROOT / "tests" / "tools" / "attention_notify_probe.mjs"
+        out = subprocess.run(["node", str(probe)], capture_output=True, text=True, timeout=120)
+        cls.out = out
+        cls.data = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else {}
+
+    def test_rodou_sem_violacao(self):
+        self.assertEqual(self.out.returncode, 0, self.out.stdout + self.out.stderr)
+        self.assertTrue(self.data["ok"])
+
+    def test_texto_do_programa_fica_no_app(self):
+        for item in self.data["scenarios"]:
+            self.assertEqual(item["leaks"], 0, item)
+            if not item["scenario"].endswith("focus"):
+                self.assertEqual(item["in_app_label"], self.data["sentinel"], item)
+
+    def test_aviso_generico_nos_dois_caminhos(self):
+        by_name = {item["scenario"]: item for item in self.data["scenarios"]}
+        for name in ("native", "web"):
+            self.assertEqual(by_name[name]["notices"], 4)
+            self.assertEqual(by_name[name]["notice_sample"]["text"], "Uma aba do terminal pediu atenção")
+
+    def test_com_foco_ou_desligado_nada_sai(self):
+        for name in ("native-focus", "web-focus", "native-off", "web-off"):
+            self.assertEqual({i["scenario"]: i for i in self.data["scenarios"]}[name]["notices"], 0, name)
 
 
 if __name__ == "__main__":

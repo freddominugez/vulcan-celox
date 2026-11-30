@@ -4,7 +4,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-# Same criterion as the launcher: first Python with Tk >= 8.6 (the system Tk 8.5 does not draw on current macOS)
+# Python for the sensors: first one with Tk >= 8.6, because the legacy Tk UI (selftest, tkinter) does not draw on the
+# system Tk 8.5. The native app picks by another rule (usablePython in server.swift: VULCAN_PYTHON, then Homebrew,
+# then /usr/bin, Python >= 3.9): the first snapshot reads the app's choice from servidor.log and, when it differs,
+# compiles and selftests that Python too (docs/*/technical-manual.md, "Which Python")
 pick_python() {
   for c in /opt/homebrew/bin/python3 /usr/local/bin/python3; do
     if [ -x "$c" ] && "$c" -c 'import sys, tkinter; sys.exit(0 if tkinter.TkVersion >= 8.6 else 1)' >/dev/null 2>&1; then
@@ -22,29 +25,18 @@ TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/vulcan-validate.XXXXXX")"
 # test copies are not registered with macOS: they became repeated icons in Launchpad
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 unregister() { [ -x "$LSREGISTER" ] && "$LSREGISTER" -u "$1" >/dev/null 2>&1 || true; }
-cleanup() { unregister "$ROOT/dist/Vulcan Celox.app"; unregister "$TMP_ROOT/Applications/Vulcan Celox.app"; find "$TMP_ROOT" -depth -delete 2>/dev/null || true; }
-trap cleanup EXIT
-
-RUN_ID=0
-isolated_env() {
-  # each run gets its own data directory
-  RUN_ID=$((RUN_ID + 1))
-  env VULCAN_CELOX_HOME="$TMP_ROOT/home-$RUN_ID" \
-      VULCAN_LEGACY_HOME="$TMP_ROOT/legacy" \
-      VULCAN_VALET_HOME="$TMP_ROOT/valet" \
-      VULCAN_VALET_BIN="$TMP_ROOT/sem-valet" \
-      VULCAN_LERD_BIN="$TMP_ROOT/sem-lerd" \
-      VULCAN_LERD_DATA="$TMP_ROOT/lerd-data" \
-      VULCAN_LERD_API="http://127.0.0.1:1" \
-      VULCAN_KEYSTORE=memory \
-      VULCAN_AUTOSTART=0 VULCAN_UPDATE_CHECK=0 \
-      VULCAN_LANGUAGE="${SENSOR_LANGUAGE:-pt}" \
-      CLAUDE_CONFIG_DIR="$ROOT/tests/fixtures/agents/claude" \
-      CODEX_HOME="$ROOT/tests/fixtures/agents/codex" \
-      "$@"
+# on a failure the logs and captures go to ${VULCAN_VALIDATE_FALHA:-$TMPDIR/vulcan-validate-falha} before TMP_ROOT is deleted
+. "$ROOT/scripts/validate_cleanup.sh"
+on_exit() {
+  local status=$?
+  unregister "$ROOT/dist/Vulcan Celox.app"; unregister "$TMP_ROOT/Applications/Vulcan Celox.app"
+  validate_cleanup "$status"
+  exit "$status"
 }
+trap on_exit EXIT
 
-step() { printf '\n==> %s\n' "$*"; }
+# isolated_env, step, file_size, expect, CLIP_JS, UNHIDE_JS, SENSOR_ROUTES and codex_fixture, shared with sensores_linux.sh
+. "$ROOT/scripts/sensores_comum.sh"
 
 step "compileall"
 "$PY" -m compileall -q vulcan_celox tests
@@ -54,6 +46,8 @@ step "manual em Markdown igual à Ajuda"
 cmp -s "$TMP_ROOT/MANUAL.md" docs/pt-BR/user-guide.md || { echo "docs/pt-BR/user-guide.md desatualizado: rode python3 scripts/manual_md.py"; exit 1; }
 "$PY" scripts/manual_md.py "$TMP_ROOT/user-guide.md" --en > /dev/null
 cmp -s "$TMP_ROOT/user-guide.md" docs/en/user-guide.md || { echo "docs/en/user-guide.md desatualizado: rode python3 scripts/manual_md.py"; exit 1; }
+"$PY" scripts/manual_md.py "$TMP_ROOT/user-guide.es.md" --es > /dev/null
+cmp -s "$TMP_ROOT/user-guide.es.md" docs/es/user-guide.md || { echo "docs/es/user-guide.md desatualizado: rode python3 scripts/manual_md.py"; exit 1; }
 
 step "unittest"
 "$PY" -m unittest discover -s tests -t .
@@ -80,26 +74,30 @@ if [ -f scripts/build_app.sh ]; then
   icns="dist/Vulcan Celox.app/Contents/Resources/AppIcon.icns"
   [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "dist/Vulcan Celox.app/Contents/Info.plist")" = "AppIcon" ] || { echo "Info.plist sem CFBundleIconFile"; exit 1; }
   shot_png="dist/Vulcan Celox.app/Contents/Resources/vulcan_celox/web/img/manual/visao-geral.png"
-  [ -f "$shot_png" ] && [ "$(stat -f %z "$shot_png")" -gt 20000 ] || { echo "captura do guia ausente no pacote: $shot_png"; exit 1; }
+  [ -f "$shot_png" ] && [ "$(file_size "$shot_png")" -gt 20000 ] || { echo "captura do guia ausente no pacote: $shot_png"; exit 1; }
   [ "$(sips -g pixelWidth "$icns" 2>/dev/null | awk '/pixelWidth/ {print $2}')" = "1024" ] || { echo "AppIcon.icns ausente ou sem 1024 px"; exit 1; }
 
-  # a visible panel or strip with a normal-flow child extending past the bottom edge becomes an error
-  # (overflow hidden + a container that squeezes); absolutely positioned decoration does not count
-  CLIP_JS="setTimeout(function () { document.querySelectorAll('.panel, .ag-banner').forEach(function (el) {
-    if (el.offsetParent === null) return;
-    var box = el.getBoundingClientRect();
-    var cut = Array.prototype.some.call(el.children, function (c) { var pos = getComputedStyle(c).position;
-      return pos !== 'absolute' && pos !== 'fixed' && c.getBoundingClientRect().bottom > box.bottom + 1; });
-    if (cut) { var h = el.querySelector('h1, h2, h3');
-      window.__vtErrors.push('painel cortado: ' + (h ? h.textContent.trim() : el.className)); } }); }, 1800);"
 
   step "snapshot do app nativo (servidor embutido + interface web)"
   # the agent fixtures (CLAUDE_CONFIG_DIR, CODEX_HOME) enter through isolated_env; the snapshot fails on a JS error
-  for route in "#/overview" "#/codigo" "#/terminals" "#/tasks" "#/agentes" "#/agentes/11111111-2222-4333-8444-555555555555" "#/agentes/historico" "#/agentes/branches" "#/prompts" "#/ambiente" "#/depuracao"; do
+  for route in $SENSOR_ROUTES; do
     shot="$TMP_ROOT/snapshot-$(printf '%s' "$route" | tr -c 'a-z0-9' '_').png"
     isolated_env "dist/Vulcan Celox.app/Contents/MacOS/vulcan-celox" --snapshot "$shot" --route "$route" --wait 3 \
       --eval "$CLIP_JS"
-    [ "$(stat -f %z "$shot")" -gt 20000 ] || { echo "snapshot vazio: $shot"; exit 1; }
+    [ "$(file_size "$shot")" -gt 20000 ] || { echo "snapshot vazio: $shot"; exit 1; }
+    # test only: a failure after the first snapshot, when a real servidor.log exists, exercises the evidence copy
+    [ "${VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT:-0}" != 1 ] || { echo "falha forçada após o primeiro snapshot (VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT=1)"; exit 1; }
+    if [ -z "${APP_PY:-}" ]; then
+      APP_PY="$(sed -n 's/^.* INFO python //p' "$TMP_ROOT/home-$RUN_ID/logs/servidor.log" | head -1)"
+      [ -n "$APP_PY" ] || { echo "servidor.log sem a linha 'python': não dá para saber o Python do app nativo"; exit 1; }
+      echo "app nativo: $APP_PY"
+      # compares sys.executable on both sides: /usr/bin/python3 and Homebrew's python3 are shims for another path
+      if [ "$APP_PY" != "$("$PY" -c 'import sys; print(sys.executable)')" ]; then
+        step "compileall e selftest no Python do app nativo ($APP_PY)"
+        "$APP_PY" -m compileall -q vulcan_celox
+        isolated_env "$APP_PY" -m vulcan_celox --selftest
+      fi
+    fi
   done
 
   . scripts/sensores_interface.sh
@@ -313,7 +311,7 @@ s = http.server.HTTPServer(("127.0.0.1", 0), h); print(s.server_port, flush=True
     target="$(readlink "$TMP_ROOT/Desktop/Vulcan Celox")"
     [ "$target" = "$TMP_ROOT/Applications/Vulcan Celox.app" ] || { echo "atalho aponta para $target"; exit 1; }
     isolated_env "$TMP_ROOT/Desktop/Vulcan Celox/Contents/MacOS/vulcan-celox" --snapshot "$TMP_ROOT/snapshot-atalho.png" --wait 2
-    [ "$(stat -f %z "$TMP_ROOT/snapshot-atalho.png")" -gt 20000 ] || { echo "snapshot pelo atalho falhou"; exit 1; }
+    [ "$(file_size "$TMP_ROOT/snapshot-atalho.png")" -gt 20000 ] || { echo "snapshot pelo atalho falhou"; exit 1; }
   fi
 fi
 

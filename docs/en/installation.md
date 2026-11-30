@@ -66,6 +66,8 @@ Not available on Windows: Lerd and Valet (PHP sites run in local mode), the opti
 
 Download the `.deb` or `.tar.gz` from the pre-release on Releases, or build them. The tests run in a container and in CI, including `.deb` installation on Ubuntu 22.04, but it has **not** been accepted on a real desktop, so there is no stable Linux release yet. To build:
 
+The GTK window also opens in CI, under Xvfb on Ubuntu 24.04 (`scripts/sensores_linux.sh`, see [testing.md](testing.md)). It needs `python3-gi`, `python3-gi-cairo` and `gir1.2-webkit2-4.1` (or `-4.0`), with WebKit2GTK 2.40 or newer.
+
 ```bash
 python3 scripts/package_linux.py
 cd executaveis/linux

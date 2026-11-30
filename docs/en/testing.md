@@ -7,7 +7,7 @@
 | Step | Checks |
 |------|--------|
 | `compileall` | Python syntax |
-| Manual comparison | `docs/pt-BR/user-guide.md` equals what `scripts/manual_md.py` generates |
+| Manual comparison | `docs/pt-BR/user-guide.md`, `docs/en/user-guide.md` and `docs/es/user-guide.md` equal what `scripts/manual_md.py` generates |
 | `unittest` | Full suite, on the current Python and on the system's Python 3.9 |
 | `--selftest` | tkinter fallback, also with a fake Lerd and the panel down |
 | Bundle build | `swiftc`, `plutil`, the icon |
@@ -18,7 +18,11 @@
 | Hostile folder | The server does not import modules from the current folder |
 | Installation | Install into temporary folders |
 
+When `validate.sh` fails, before deleting its temporary folder it copies each `home-*`'s `logs/`, `lerd-api.err` and the captures to `${VULCAN_VALIDATE_FALHA:-$TMPDIR/vulcan-validate-falha}`, prints `logs preservados em <folder>`, the end of `servidor-erro.log` and any `vulcan_celox` processes left. The folder is replaced on each failure; on success nothing is left. The exit code does not change. On GitHub Actions the macOS job uploads that folder as an artifact when it fails. To check the path, `VULCAN_VALIDATE_FALHAR_APOS_SNAPSHOT=1` (test only) forces a failure right after the first native snapshot.
+
 `bash scripts/test_linux.sh` runs the suite in a `python:3.9-slim` container (podman or docker). GitHub Actions also builds the Linux packages, checks the hashes and installs the `.deb` on Ubuntu 22.04.
+
+`bash scripts/sensores_linux.sh` opens the Linux GTK shell in a real WebKit2GTK window through the hidden sensor mode of `desktop_linux.py` (`--route`, `--size`, `--wait`, `--eval`, `--snapshot`, with exits 0, 1, 2 without GTK, 3 JavaScript error and 4 outside the origin, as on macOS). It checks the main routes, a deliberate JavaScript error, the Code screen, the focus in a detached terminal (N9), the Codex composer at 900x480 (N14) and `SIGTERM` in the GTK window and in browser mode. On GitHub Actions the `gtk-sensors` job runs it on Ubuntu 24.04 under `dbus-run-session -- xvfb-run`; on a Linux desktop, just run `bash scripts/sensores_linux.sh`. Helpers shared by both sensors live in `scripts/sensores_comum.sh`.
 
 ## Principles
 

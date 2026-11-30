@@ -41,3 +41,30 @@ jobs:
           name: vulcan-celox-linux-mint
           path: executaveis/linux/
           if-no-files-found: error
+
+  gtk-sensors:
+    # the GTK shell in a real WebKit2GTK window under Xvfb (Linux Mint 22 is based on Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: GTK 3 and WebKit2GTK
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          apt-cache policy gir1.2-webkit2-4.1 libwebkit2gtk-4.1-0 | sed -n '1,3p;5,7p'
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth dbus dbus-x11 python3-gi python3-gi-cairo \
+            gir1.2-gtk-3.0 gir1.2-webkit2-4.1 fonts-dejavu-core git
+          dpkg-query -W libwebkit2gtk-4.1-0 python3-gi
+      - name: GTK sensors
+        env:
+          PYTHON: /usr/bin/python3
+          VULCAN_KEYSTORE: memory
+          VULCAN_VALIDATE_FALHA: ${{ runner.temp }}/sensores-linux-falha
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" bash scripts/sensores_linux.sh
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: vulcan-celox-gtk-sensors-falha
+          path: ${{ runner.temp }}/sensores-linux-falha
+          if-no-files-found: ignore
