@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "validate_cleanup.sh"
 
 
-@unittest.skipUnless(shutil.which("bash"), "bash ausente")
+@unittest.skipIf(os.name == "nt" or not shutil.which("bash"), "validate.sh e a limpeza rodam só no macOS e no Linux (no Windows o bash do PATH pode ser o do WSL)")
 class ValidateCleanupTest(unittest.TestCase):
     def setUp(self):
         self.base = Path(tempfile.mkdtemp(prefix="validate-cleanup-"))
