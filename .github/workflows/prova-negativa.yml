@@ -1,0 +1,47 @@
+name: prova-negativa
+# Throwaway branch cc003/prova-negativa (never merged): each cell breaks the app in one place
+# and the GTK sensor of that place must be the one that fails.
+on:
+  push:
+    branches: [cc003/prova-negativa]
+permissions:
+  contents: read
+jobs:
+  mutacao:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: rotas, mutar: "rotas", passo: "rotas principais na janela GTK" }
+          - { nome: erro-js, mutar: "erro-js", passo: "o sensor pega erro de JavaScript" }
+          - { nome: code, mutar: "code", passo: "tela Code" }
+          - { nome: n9, mutar: "n9 n9b", passo: "N9:" }
+          - { nome: n14, mutar: "n14", passo: "N14:" }
+          - { nome: sigterm-gtk, mutar: "sigterm-gtk", passo: "SIGTERM na janela GTK" }
+          - { nome: sigterm-browser, mutar: "sigterm-browser", passo: "SIGTERM no modo navegador" }
+    name: mutação ${{ matrix.nome }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: GTK 3 and WebKit2GTK
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth dbus dbus-x11 python3-gi python3-gi-cairo \
+            gir1.2-gtk-3.0 gir1.2-webkit2-4.1 fonts-dejavu-core git
+      - name: break and expect the right sensor to fail
+        env:
+          PYTHON: /usr/bin/python3
+          VULCAN_KEYSTORE: memory
+          VULCAN_VALIDATE_FALHA: ${{ runner.temp }}/falha
+        run: |
+          python3 tests/tools/mutar_sensor.py ${{ matrix.mutar }}
+          code=0
+          timeout 600 dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" bash scripts/sensores_linux.sh > out.log 2>&1 || code=$?
+          cat out.log
+          echo "exit=$code"
+          [ "$code" -ne 0 ] || { echo "PROVA NEGATIVA FALHOU: o sensor não pegou a mutação"; exit 1; }
+          last_step="$(sed -n '/falhou:/q; s/^==> //p' out.log | tail -1)"
+          echo "passo que falhou: $last_step"
+          echo "$(grep -m1 'falhou:' out.log)"
+          case "$last_step" in *"${{ matrix.passo }}"*) echo "PROVA NEGATIVA OK";; *) echo "PROVA NEGATIVA FALHOU: esperado '${{ matrix.passo }}'"; exit 1;; esac
