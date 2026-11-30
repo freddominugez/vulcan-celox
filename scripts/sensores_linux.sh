@@ -55,7 +55,7 @@ for route in $SENSOR_ROUTES; do
   sensor "rota$(printf '%s' "$route" | tr -c 'a-z0-9' '_')" 0 --snapshot "$shot" --route "$route" --wait 3 --eval "$CLIP_JS"
   [ "$(file_size "$shot")" -gt 20000 ] || fail "captura vazia: $shot"
 done
-version="$(sed -n 's/^webkit2gtk \([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1 \2 \3/p' "$TMP_ROOT/rota___overview.out" | head -1)"
+version="$(sed -n 's/^webkit2gtk \([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1 \2 \3/p' "$TMP_ROOT/rota$(printf %s "#/overview" | tr -c a-z0-9 _).out" | head -1)"
 [ -n "$version" ] || fail "o sensor não disse a versão do WebKit2GTK"
 set -- $version
 echo "webkit2gtk: $1.$2.$3"
