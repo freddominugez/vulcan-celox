@@ -21,7 +21,7 @@ from vulcan_celox import __version__  # noqa: E402
 PYTHON = "3.12.10"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip"
 PYTHON_SHA256 = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
-FORA = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "ui", "desktop_linux_gtk*")
+FORA = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "ui")  # every module ships: desktop_windows imports desktop_linux, which imports desktop_linux_gtk
 LAUNCHER = 'start "" "%~dp0python\\pythonw.exe" -X utf8 -m vulcan_celox.desktop_windows\r\n'
 README = """Vulcan Celox for Windows (test build)
 
